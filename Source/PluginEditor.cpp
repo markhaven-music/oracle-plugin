@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <cmath>
 
 using namespace juce;
 using namespace OracleColours;

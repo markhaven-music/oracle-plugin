@@ -1,5 +1,10 @@
 # ORACLE
 
+The beat browser of **MIDI DRUMS BIBLE** by Grind Studio. The MIDI pack itself is not in this repository: ORACLE only
+reads it from the buyer's own disk. Get the pack at https://m.thegrind.studio/midi-drums-bible
+
+Licence: GNU AGPL v3 (see LICENSE). Built with JUCE, used under its AGPLv3 licence.
+
 The beat finder of MIDI DRUMS BIBLE (Grind Studio). A small plugin (VST3 + AU on Mac, VST3 on Windows, plus a standalone app):
 tell it the speed and the feeling of your song, it lists the beats of the pack that fit, you listen to them and drag any part
 (full song, intro, verse, hook, switch-up, each drum alone, GM one-track) onto a track in your DAW.
@@ -29,4 +34,3 @@ saves PNGs of the window rendered off screen.
 ## Still to do
 - Windows VST3 build (CMake works the same; needs a Windows machine or CI runner).
 - Sign with the Developer ID certificate, notarize, and a .pkg installer.
-- JUCE licence: JUCE 8 is AGPLv3 or the JUCE commercial licence (free Starter tier only under a revenue limit). Pick one before shipping.

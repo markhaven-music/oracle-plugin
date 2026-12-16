@@ -14,7 +14,11 @@ String Feeling::name (int f)
         case Club: return "Club";
         case Dark: return "Dark";
         case Chill: return "Chill";
-        case Hype: return "Hype";
+        case Hard: return "Hard";
+        case Aggressive: return "Aggressive";
+        case Dreamy: return "Dreamy";
+        case Love: return "Love";
+        case Bouncy: return "Bouncy";
         default: return {};
     }
 }
@@ -27,7 +31,7 @@ String BeatFile::groupName (Group g)
         case Sections: return "PART BY PART";
         case MoreSections: return "MORE PARTS";
         case DrumsAlone: return "EACH DRUM ALONE";
-        case OneTrack: return "ONE TRACK (GM DRUM MAP)";
+        case OneTrack: return "GM DRUM MAP + SEPARATE BASS";
     }
     return {};
 }
@@ -40,56 +44,56 @@ namespace
     const std::map<String, StyleInfo>& styleBook()
     {
         static const std::map<String, StyleInfo> book {
-            { "Trap",                   { "Hip-Hop and Trap", Dark | Hype } },
-            { "Atlanta Trap",           { "Hip-Hop and Trap", Hype } },
-            { "Dark Trap",              { "Hip-Hop and Trap", Dark } },
-            { "Melodic Trap",           { "Hip-Hop and Trap", Sad | Chill } },
-            { "Psychedelic Trap",       { "Hip-Hop and Trap", Dark | Chill } },
-            { "Pain Trap",              { "Hip-Hop and Trap", Sad } },
-            { "Memphis Trap",           { "Hip-Hop and Trap", Dark } },
-            { "Florida Trap",           { "Hip-Hop and Trap", Hype } },
-            { "Slow Bounce",            { "Hip-Hop and Trap", Chill | Summer } },
-            { "Drill",                  { "Hip-Hop and Trap", Dark | Hype } },
-            { "Rage and Plugg",         { "Hip-Hop and Trap", Hype } },
-            { "Hyperpop",               { "Hip-Hop and Trap", Hype | Summer } },
-            { "Detroit",                { "Hip-Hop and Trap", Hype } },
-            { "West Coast",             { "Hip-Hop and Trap", Chill | Summer } },
-            { "Phonk",                  { "Hip-Hop and Trap", Dark | Hype } },
+            { "Trap",                   { "Hip-Hop and Trap", Hard | Dark | Bouncy } },
+            { "Atlanta Trap",           { "Hip-Hop and Trap", Bouncy | Hard | Club } },
+            { "Dark Trap",              { "Hip-Hop and Trap", Dark | Hard | Aggressive } },
+            { "Melodic Trap",           { "Hip-Hop and Trap", Dreamy | Sad | Love } },
+            { "Psychedelic Trap",       { "Hip-Hop and Trap", Dreamy | Dark | Chill } },
+            { "Pain Trap",              { "Hip-Hop and Trap", Sad | Dark | Hard } },
+            { "Memphis Trap",           { "Hip-Hop and Trap", Dark | Aggressive | Hard } },
+            { "Florida Trap",           { "Hip-Hop and Trap", Bouncy | Aggressive | Hard } },
+            { "Slow Bounce",            { "Hip-Hop and Trap", Bouncy | Chill | Love } },
+            { "Drill",                  { "Hip-Hop and Trap", Dark | Aggressive | Hard } },
+            { "Rage and Plugg",         { "Hip-Hop and Trap", Aggressive | Hard | Dreamy } },
+            { "Hyperpop",               { "Hip-Hop and Trap", Aggressive | Club | Dreamy } },
+            { "Detroit",                { "Hip-Hop and Trap", Hard | Bouncy | Aggressive } },
+            { "West Coast",             { "Hip-Hop and Trap", Bouncy | Club | Summer } },
+            { "Phonk",                  { "Hip-Hop and Trap", Dark | Aggressive | Hard } },
             { "Memphis and Phonk",      { "Hip-Hop and Trap", Dark } },
-            { "Boom Bap",               { "Hip-Hop and Trap", Chill } },
-            { "Lo-Fi",                  { "Hip-Hop and Trap", Chill | Sad } },
-            { "RnB Trapsoul",           { "Hip-Hop and Trap", Sad | Chill } },
-            { "New Orleans Bounce",     { "Hip-Hop and Trap", Summer | Hype } },
-            { "Miami Bass and Electro", { "Hip-Hop and Trap", Summer | Club } },
-            { "Jersey Club",            { "Hip-Hop and Trap", Club | Hype } },
-            { "Reggaeton",              { "Latin, Caribbean and Afro", Summer | Club } },
-            { "Dembow",                 { "Latin, Caribbean and Afro", Summer | Club } },
-            { "Moombahton",             { "Latin, Caribbean and Afro", Summer | Club } },
-            { "Dancehall",              { "Latin, Caribbean and Afro", Summer } },
-            { "Reggae",                 { "Latin, Caribbean and Afro", Chill | Summer } },
-            { "Baile Funk",             { "Latin, Caribbean and Afro", Hype | Club } },
-            { "Afrobeats",              { "Latin, Caribbean and Afro", Summer | Chill } },
-            { "Amapiano",               { "Latin, Caribbean and Afro", Chill | Club } },
-            { "Gqom",                   { "Latin, Caribbean and Afro", Dark | Club } },
-            { "House",                  { "Club and Rave", Club | Summer } },
-            { "Deep House",             { "Club and Rave", Club | Chill } },
-            { "Tech House",             { "Club and Rave", Club } },
-            { "Afro House",             { "Club and Rave", Club | Summer } },
-            { "Disco and Nu Disco",     { "Club and Rave", Summer | Club } },
-            { "Techno",                 { "Club and Rave", Dark | Club } },
-            { "Trance",                 { "Club and Rave", Club | Hype } },
-            { "UK Garage",              { "Club and Rave", Club | Chill } },
-            { "Footwork and Juke",      { "Club and Rave", Hype | Club } },
-            { "Drum and Bass",          { "Club and Rave", Hype | Club } },
-            { "Jungle and Breaks",      { "Club and Rave", Hype } },
-            { "Dubstep",                { "Club and Rave", Dark | Hype } },
-            { "EDM Trap",               { "Club and Rave", Hype | Club } },
-            { "Future Bass",            { "Club and Rave", Summer | Sad } },
-            { "EDM Trap and Future Bass", { "Club and Rave", Hype | Summer } },
-            { "Synthwave",              { "Band", Sad | Chill } },
-            { "Funk",                   { "Band", Summer } },
-            { "Neo Soul",               { "Band", Chill | Sad } },
-            { "Rock and Pop Punk",      { "Band", Hype | Summer } },
+            { "Boom Bap",               { "Hip-Hop and Trap", Hard | Chill | Dark } },
+            { "Lo-Fi",                  { "Hip-Hop and Trap", Chill | Sad | Dreamy } },
+            { "RnB Trapsoul",           { "Hip-Hop and Trap", Love | Sad | Chill } },
+            { "New Orleans Bounce",     { "Hip-Hop and Trap", Bouncy | Club | Summer } },
+            { "Miami Bass and Electro", { "Hip-Hop and Trap", Club | Bouncy | Summer } },
+            { "Jersey Club",            { "Hip-Hop and Trap", Club | Bouncy | Summer } },
+            { "Reggaeton",              { "Latin, Caribbean and Afro", Summer | Club | Love } },
+            { "Dembow",                 { "Latin, Caribbean and Afro", Club | Bouncy | Summer } },
+            { "Moombahton",             { "Latin, Caribbean and Afro", Summer | Club | Bouncy } },
+            { "Dancehall",              { "Latin, Caribbean and Afro", Summer | Bouncy | Club } },
+            { "Reggae",                 { "Latin, Caribbean and Afro", Chill | Summer | Love } },
+            { "Baile Funk",             { "Latin, Caribbean and Afro", Club | Bouncy | Aggressive } },
+            { "Afrobeats",              { "Latin, Caribbean and Afro", Summer | Love | Bouncy } },
+            { "Amapiano",               { "Latin, Caribbean and Afro", Club | Summer | Chill } },
+            { "Gqom",                   { "Latin, Caribbean and Afro", Dark | Club | Hard } },
+            { "House",                  { "Club and Rave", Club | Summer | Bouncy } },
+            { "Deep House",             { "Club and Rave", Chill | Club | Dreamy } },
+            { "Tech House",             { "Club and Rave", Club | Bouncy | Dark } },
+            { "Afro House",             { "Club and Rave", Club | Summer | Dreamy } },
+            { "Disco and Nu Disco",     { "Club and Rave", Summer | Club | Love } },
+            { "Techno",                 { "Club and Rave", Dark | Club | Hard } },
+            { "Trance",                 { "Club and Rave", Dreamy | Club | Summer } },
+            { "UK Garage",              { "Club and Rave", Club | Bouncy | Love } },
+            { "Footwork and Juke",      { "Club and Rave", Club | Aggressive | Bouncy } },
+            { "Drum and Bass",          { "Club and Rave", Aggressive | Club | Dark } },
+            { "Jungle and Breaks",      { "Club and Rave", Aggressive | Dark | Club } },
+            { "Dubstep",                { "Club and Rave", Hard | Dark | Aggressive } },
+            { "EDM Trap",               { "Club and Rave", Hard | Club | Aggressive } },
+            { "Future Bass",            { "Club and Rave", Dreamy | Summer | Love } },
+            { "EDM Trap and Future Bass", { "Club and Rave", Hard | Summer } },
+            { "Synthwave",              { "Band", Dreamy | Dark | Chill } },
+            { "Funk",                   { "Band", Bouncy | Summer | Club } },
+            { "Neo Soul",               { "Band", Love | Chill | Dreamy } },
+            { "Rock and Pop Punk",      { "Band", Aggressive | Hard | Sad } },
             { "Pop",                    { "Band", Summer } },
         };
         return book;
@@ -145,8 +149,13 @@ int BeatLibrary::feelingsOf (const String& style)
 BeatLibrary::BeatLibrary()
 {
     PropertiesFile::Options o;
+   #if defined (ORACLE_TEST)
+    o.applicationName = "OracleTest";
+    o.folderName = File::getSpecialLocation(File::tempDirectory).getChildFile("oracle-qa").getFullPathName();
+   #else
     o.applicationName = "ORACLE";
     o.folderName = "Grind Studio/ORACLE";
+   #endif
     o.filenameSuffix = ".settings";
     o.osxLibrarySubFolder = "Application Support";
     props = std::make_unique<PropertiesFile> (o);
@@ -325,7 +334,12 @@ std::vector<BeatFile> BeatLibrary::filesOf (const Beat& b)
 
     std::sort (out.begin(), out.end(), [] (const BeatFile& x, const BeatFile& y)
     {
-        if (x.group != y.group) return x.group < y.group;
+        if (x.group != y.group)
+        {
+            if (x.group == BeatFile::OneTrack) return true;
+            if (y.group == BeatFile::OneTrack) return false;
+            return x.group < y.group;
+        }
         if (x.group == BeatFile::DrumsAlone)
             return x.detail != y.detail ? x.detail > y.detail : x.label < y.label;   // Verse first, then Hook
         return x.order != y.order ? x.order < y.order : x.label < y.label;

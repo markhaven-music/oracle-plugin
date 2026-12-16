@@ -8,6 +8,9 @@ OracleProcessor::OracleProcessor()
 {
     formats.registerBasicFormats();
     readAhead.startThread();
+    auto stored = library->settings().getValue("kits");
+    if (stored.isNotEmpty()) sampler.load(File(stored));
+    if (!sampler.ready && library->getRoot().isDirectory()) loadKits(library->getRoot());
 }
 
 OracleProcessor::~OracleProcessor()
@@ -24,6 +27,7 @@ bool OracleProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 
 void OracleProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    sampler.prepare(sampleRate);
     sr = sampleRate;
     block = samplesPerBlock;
     transport.prepareToPlay (samplesPerBlock, sampleRate);
@@ -37,7 +41,7 @@ void OracleProcessor::releaseResources()
 void OracleProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi)
 {
     ScopedNoDenormals nd;
-    midi.clear();
+
     buffer.clear();
 
     if (auto* ph = getPlayHead())
@@ -51,10 +55,20 @@ void OracleProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
         transport.getNextAudioBlock (info);
         buffer.applyGain (previewGain);
     }
+    sampler.render(buffer,midi);
+    midi.clear();
+}
+
+bool OracleProcessor::loadKits(const File& path)
+{
+    if (!sampler.load(path)) return false;
+    library->settings().setValue("kits", path.getFullPathName());
+    return true;
 }
 
 bool OracleProcessor::playPreview (const File& mp3)
 {
+    sampler.stop();
     stopPreview();
     if (! mp3.existsAsFile()) return false;
     auto* r = formats.createReaderFor (mp3);
@@ -78,7 +92,11 @@ void OracleProcessor::stopPreview()
 
 void OracleProcessor::getStateInformation (MemoryBlock& dest)
 {
-    if (auto xml = ui.createXml())
+    auto state=ui.createCopy();
+    state.setProperty("kit",sampler.kit.load(),nullptr);
+    state.setProperty("mode",sampler.mode.load(),nullptr);
+    state.setProperty("volume",sampler.level.load(),nullptr);
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, dest);
 }
 
@@ -86,7 +104,12 @@ void OracleProcessor::setStateInformation (const void* data, int size)
 {
     if (auto xml = getXmlFromBinary (data, size))
         if (auto t = ValueTree::fromXml (*xml); t.isValid())
+        {
+            sampler.kit=jlimit(0,9,(int)t.getProperty("kit",0));
+            sampler.mode=jlimit(0,2,(int)t.getProperty("mode",0));
+            sampler.level=jlimit(0.f,1.f,(float)t.getProperty("volume",.78f));
             ui.copyPropertiesFrom (t, nullptr);
+        }
 }
 
 AudioProcessorEditor* OracleProcessor::createEditor()

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 # before project(): universal binary for Apple Silicon and Intel Macs
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
-project(ORACLE VERSION 1.0.0)
+project(ORACLE VERSION 1.1.0)
 
 # JUCE lives outside the repo (the Mac's disk is small): pass -DJUCE_DIR=/path/to/JUCE, or it is fetched.
 set(JUCE_DIR "" CACHE PATH "Path to a JUCE 8 checkout")
@@ -15,10 +15,7 @@ else()
 endif()
 
 
-set(COPY_AFTER_BUILD FALSE)
-if(APPLE)
-    set(COPY_AFTER_BUILD TRUE)
-endif()
+option(COPY_AFTER_BUILD "Install into local plug-in folders" OFF)
 
 set(FORMATS VST3 Standalone)
 if(APPLE)
@@ -58,7 +55,7 @@ target_compile_definitions(ORACLE PUBLIC
 
 target_link_libraries(ORACLE
     PRIVATE juce::juce_audio_utils juce::juce_audio_formats
-    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
 # dev check (not shipped): renders the window off screen to PNGs
 option(ORACLE_SNAPSHOT "Build the oracle_snapshot dev tool" OFF)
@@ -66,6 +63,6 @@ if(ORACLE_SNAPSHOT)
     juce_add_console_app(oracle_snapshot PRODUCT_NAME "oracle_snapshot")
     target_sources(oracle_snapshot PRIVATE Tools/Snapshot.cpp Source/BeatLibrary.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
     target_compile_features(oracle_snapshot PRIVATE cxx_std_17)
-    target_compile_definitions(oracle_snapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_MODAL_LOOPS_PERMITTED=1)
+    target_compile_definitions(oracle_snapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_USE_MP3AUDIOFORMAT=1 JUCE_MODAL_LOOPS_PERMITTED=1 ORACLE_TEST=1)
     target_link_libraries(oracle_snapshot PRIVATE juce::juce_audio_utils juce::juce_audio_formats juce::juce_recommended_config_flags)
 endif()

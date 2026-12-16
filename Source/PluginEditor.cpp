@@ -332,11 +332,42 @@ OracleEditor::OracleEditor (OracleProcessor& p)
     countLabel.setColour (Label::textColourId, dim);
     hint.setFont (FontOptions (13.0f));
     hint.setColour (Label::textColourId, dim);
-    hint.setText ("Drag any line onto a track in your DAW.", dontSendNotification);
+    hint.setText ("Listen plays the MP3. Play MIDI uses the WAV kit. Drag a GM file onto a drum track.", dontSendNotification);
     for (auto* l : { &beatTitle, &beatInfo, &countLabel, &hint }) addAndMakeVisible (l);
 
     listen.onClick = [this] { togglePreview (selected); };
     addAndMakeVisible (listen);
+
+    int kitId=1;
+    for (auto name : OracleSampler::styles) kitBox.addItem(name,kitId++);
+    kitBox.setSelectedId(proc.sampler.kit.load()+1,dontSendNotification);
+    kitBox.onChange=[this]{ proc.sampler.kit=kitBox.getSelectedId()-1; };
+    addAndMakeVisible(kitBox);
+    input.addItem("Drums only",1);
+    input.addItem("808 only",2);
+    input.addItem("Drums 10 + Bass 1",3);
+    input.setSelectedId(proc.sampler.mode.load()+1,dontSendNotification);
+    input.onChange=[this]{ proc.sampler.mode=input.getSelectedId()-1; };
+    addAndMakeVisible(input);
+    volume.setRange(0,100,1);
+    volume.setSliderStyle(Slider::LinearHorizontal);
+    volume.setTextBoxStyle(Slider::TextBoxRight,false,48,25);
+    volume.setValue(proc.sampler.level.load()*100,dontSendNotification);
+    volume.setTextValueSuffix("%");
+    volume.setName("Sampler volume");
+    volume.onValueChange=[this]{ proc.sampler.level=(float)volume.getValue()*.01f; };
+    addAndMakeVisible(volume);
+    bankButton.onClick=[this]{pickBank();};
+    playMidi.onClick=[this]{startMidi();};
+    stop.onClick=[this]{proc.stopPreview();proc.sampler.stop();};
+    for(auto* b:{&bankButton,&playMidi,&stop}) addAndMakeVisible(b);
+    for(int i=0;i<13;++i)
+    {
+        auto* button=triggers.add(new TextButton(OracleSampler::names[i]));
+        button->setTriggeredOnMouseDown(true);
+        button->onClick=[this,i]{ proc.sampler.pads.fetch_or(1u<<i); };
+        addAndMakeVisible(button);
+    }
 
     proc.library->addListener (this, [this] { all = proc.library->getBeats(); fillStyleBox(); refilter (true); });
     all = proc.library->getBeats();
@@ -344,9 +375,10 @@ OracleEditor::OracleEditor (OracleProcessor& p)
     refilter (true);
 
     setResizable (true, true);
-    setResizeLimits (860, 560, 1800, 1300);
-    setSize ((int) ui.getProperty ("w", 1040), (int) ui.getProperty ("h", 680));
-    startTimerHz (8);
+    setResizeLimits (960, 676, 1800, 1300);
+    setSize (jmax(960,(int) ui.getProperty ("w", 1080)), jmax(676,(int) ui.getProperty ("h", 760)));
+    timerCallback();
+    startTimerHz (20);
 }
 
 OracleEditor::~OracleEditor()
@@ -506,6 +538,7 @@ void OracleEditor::togglePreview (int row)
 {
     if (row < 0 || row >= (int) shown.size()) return;
     auto& b = shown[(size_t) row];
+    if (!b.mp3.existsAsFile()) {selectBeat(row); startMidi(); return;}
     if (proc.isPreviewing() && proc.currentPreview() == b.mp3) proc.stopPreview();
     else proc.playPreview (b.mp3);
     if (row != selected) selectBeat (row);
@@ -528,14 +561,52 @@ void OracleEditor::chooseFolder()
                           [this] (const FileChooser& fc)
                           {
                               auto f = fc.getResult();
-                              if (f.isDirectory()) proc.library->setRoot (f);
+                              if (f.isDirectory())
+                              {
+                                  proc.library->setRoot (f);
+                                  if (f.getChildFile("ORACLE Kits").isDirectory()) proc.loadKits(f);
+                              }
                               repaint();
                           });
+}
+
+File OracleEditor::gmFile() const
+{
+    for(const auto& row:files)
+        if(!row.header && row.file.group==BeatFile::OneTrack && row.file.order==-100)
+            return row.file.file;
+    return {};
+}
+
+void OracleEditor::startMidi()
+{
+    if(!proc.sampler.ready) { pickBank(); return; }
+    if(selected<0 || selected>=(int)shown.size()) return;
+    proc.stopPreview();
+    const auto& beat=shown[(size_t)selected];
+    if(proc.sampler.audition(gmFile(),beat.bpm))
+        hint.setText("Playing "+beat.style+" "+String(beat.number)+" at "+String(beat.bpm)+" BPM. Switch kits below.",dontSendNotification);
+    else hint.setText("Couldn't open the full GM song. Check the pack folder.",dontSendNotification);
+}
+
+void OracleEditor::pickBank()
+{
+    chooser=std::make_unique<FileChooser>("Choose ORACLE Kits or its parent folder",proc.library->getRoot());
+    chooser->launchAsync(FileBrowserComponent::openMode|FileBrowserComponent::canSelectDirectories,
+        [this](const FileChooser& fc)
+        {
+            auto f=fc.getResult();
+            if(f.isDirectory())
+                hint.setText(proc.loadKits(f)?"Ten kits loaded. Play MIDI or tap a pad.":"Choose ORACLE Kits with all 10 kit folders and 130 WAVs.",dontSendNotification);
+        });
 }
 
 void OracleEditor::timerCallback()
 {
     auto t = proc.getHostBpm();
+    if (!kitBox.isPopupActive()) kitBox.setSelectedId(proc.sampler.kit.load()+1,dontSendNotification);
+    if (!input.isPopupActive()) input.setSelectedId(proc.sampler.mode.load()+1,dontSendNotification);
+    if (!volume.isMouseButtonDown()) volume.setValue(proc.sampler.level.load()*100,dontSendNotification);
     songTempo.setButtonText (t > 0 ? "Use my song's tempo (" + String (std::round (t)) + ")" : String ("Use my song's tempo"));
     songTempo.setEnabled (t > 0);
     listen.setButtonText (proc.isPreviewing() && selected >= 0 && selected < (int) shown.size()
@@ -546,7 +617,20 @@ void OracleEditor::timerCallback()
     beatsList.setVisible (! empty);
     filesList.setVisible (! empty);
     listen.setVisible (! empty);
-    static bool wasPlaying = false;
+    auto& sampler=proc.sampler;
+    const auto loaded=sampler.ready.load();
+    bankButton.setButtonText(loaded?"Kits folder":"Load WAV kits");
+    bankButton.setToggleState(!loaded,dontSendNotification);
+    kitBox.setEnabled(loaded);
+    playMidi.setEnabled(!empty && selected>=0 && loaded && gmFile()!=File());
+    playMidi.setToggleState(loaded,dontSendNotification);
+    playMidi.setButtonText(sampler.playing?"Restart  /  "+String(sampler.bar.load()):"Play MIDI");
+    auto mask=sampler.meters.exchange(0);
+    for(int i=0;i<triggers.size();++i)
+    {
+        triggers[i]->setEnabled(loaded);
+        triggers[i]->setToggleState((mask&(1u<<i))!=0,dontSendNotification);
+    }
     if (wasPlaying != proc.isPreviewing()) { wasPlaying = proc.isPreviewing(); beatsList.repaint(); }
     if (empty) repaint();
 }
@@ -563,10 +647,24 @@ void OracleEditor::paint (Graphics& g)
     g.drawText ("ORACLE", head.removeFromTop (52).withTrimmedTop (14), Justification::bottomLeft);
     g.setColour (dim);
     g.setFont (FontOptions (13.5f));
-    g.drawText ("Tell it the speed and the feeling of your song. It gives you the beats that fit.", head, Justification::topLeft);
+    g.drawText ("Find your groove. Play the full MIDI with any kit, then drag it into your session.", head, Justification::topLeft);
+
+    auto deck=getLocalBounds().removeFromBottom(157).reduced(16,0).withTrimmedBottom(36);
+    g.setColour(panel.brighter(.045f));
+    g.fillRoundedRectangle(deck.toFloat(),9);
+    g.setColour(gold);
+    g.setFont(FontOptions(12.0f,Font::bold).withKerningFactor(.06f));
+    g.drawText("SAMPLER",deck.getX()+14,deck.getY()+12,92,32,Justification::centredLeft);
+    g.setFont(FontOptions(11.0f));
+    g.setColour(dim);
+    for(int i=0;i<triggers.size();++i)
+    {
+        auto pad=triggers[i]->getBounds();
+        g.drawText(i==12?String("C / 60"):String(OracleSampler::keys[i]),pad.withY(pad.getBottom()+1).withHeight(17),Justification::centred);
+    }
 
     // the two panels
-    auto body = getLocalBounds().withTrimmedTop (250).reduced (16, 0).withTrimmedBottom (40);
+    auto body = getLocalBounds().withTrimmedTop (250).reduced (16, 0).withTrimmedBottom (164);
     auto left = body.removeFromLeft (body.getWidth() * 46 / 100);
     body.removeFromLeft (12);
     g.setColour (panel.darker (0.25f));
@@ -611,14 +709,14 @@ void OracleEditor::resized()
     bpm.setBounds (s);
 
     auto f = row (feelLabel);
-    auto w = jmin (110, (f.getWidth() - 5 * 8) / 6);
-    for (auto* b : feelings) { b->setBounds (f.removeFromLeft (w)); f.removeFromLeft (8); }
+    auto w = (f.getWidth() - 9 * 5) / 10;
+    for (auto* b : feelings) { b->setBounds (f.removeFromLeft (w)); f.removeFromLeft (5); }
 
     auto st = row (styleLabel);
     styleBox.setBounds (st.removeFromLeft (jmin (320, st.getWidth() / 2))); st.removeFromLeft (10);
     search.setBounds (st);
 
-    auto body = r.withTrimmedTop (250).reduced (16, 0).withTrimmedBottom (40);
+    auto body = r.withTrimmedTop (250).reduced (16, 0).withTrimmedBottom (164);
     auto left = body.removeFromLeft (body.getWidth() * 46 / 100);
     body.removeFromLeft (12);
     countLabel.setBounds (left.removeFromTop (34).reduced (14, 0).withTrimmedTop (8));
@@ -630,6 +728,21 @@ void OracleEditor::resized()
     beatInfo.setBounds (top);
     filesList.setBounds (body.reduced (4, 4));
 
+    auto deck=r.withHeight(157).withY(r.getHeight()-157).reduced(28,0);
+    auto topRow=deck.withY(deck.getY()+12).withHeight(32).withTrimmedLeft(86);
+    kitBox.setBounds(topRow.removeFromLeft(141));
+    topRow.removeFromLeft(9);
+    input.setBounds(topRow.removeFromLeft(164));
+    topRow.removeFromLeft(8);
+    stop.setBounds(topRow.removeFromRight(82));
+    topRow.removeFromRight(7);
+    playMidi.setBounds(topRow.removeFromRight(124));
+    topRow.removeFromRight(7);
+    bankButton.setBounds(topRow.removeFromRight(118));
+    volume.setBounds(topRow.reduced(6,0));
+    auto padRow=deck.withTrimmedTop(55).withHeight(40);
+    for(int i=0;i<triggers.size();++i)
+        triggers[i]->setBounds(padRow.removeFromLeft(padRow.getWidth()/(triggers.size()-i)).reduced(2,0));
     hint.setBounds (r.removeFromBottom (36).reduced (24, 0));
     findButton.setBounds (r.withTrimmedTop (370).withHeight (44).withSizeKeepingCentre (300, 44));
 }

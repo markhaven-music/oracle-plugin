@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "BeatLibrary.h"
+#include "Sampler.h"
 
 class OracleProcessor : public juce::AudioProcessor
 {
@@ -21,7 +22,7 @@ public:
     const juce::String getName() const override { return "ORACLE"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return 10.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -32,6 +33,8 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    OracleSampler sampler;
+    bool loadKits(const juce::File& path);
     // the MP3 preview of a beat, played through the plugin's output
     bool playPreview (const juce::File& mp3);
     void stopPreview();

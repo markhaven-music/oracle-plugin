@@ -8,11 +8,11 @@
 #include <memory>
 #include <algorithm>
 
-// The six feelings ORACLE asks about. A style can carry more than one.
+// The ten feelings ORACLE asks about. A style can carry more than one.
 namespace Feeling
 {
-    enum : int { Sad = 1, Summer = 2, Club = 4, Dark = 8, Chill = 16, Hype = 32 };
-    static constexpr int all[] = { Sad, Summer, Club, Dark, Chill, Hype };
+    enum : int { Sad = 1, Summer = 2, Club = 4, Dark = 8, Chill = 16, Hard = 32, Aggressive = 64, Dreamy = 128, Love = 256, Bouncy = 512 };
+    static constexpr int all[] = { Sad, Dark, Hard, Aggressive, Chill, Dreamy, Love, Summer, Club, Bouncy };
     juce::String name (int f);
 }
 

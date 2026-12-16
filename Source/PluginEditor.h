@@ -45,6 +45,14 @@ private:
     void refilter (bool keepSelection = true);
     void showFiles();
     void chooseFolder();
+    void pickBank();
+    void startMidi();
+    juce::File gmFile() const;
+    juce::ComboBox kitBox, input;
+    juce::Slider volume;
+    juce::TextButton bankButton{"Load WAV kits"}, playMidi{"Play MIDI"}, stop{"Stop all"};
+    juce::OwnedArray<juce::TextButton> triggers;
+    bool wasPlaying=false;
     void fillStyleBox();
     void save();
     bool matchesSpeed (int bpm, double& distance) const;

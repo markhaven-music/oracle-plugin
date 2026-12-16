@@ -4,18 +4,19 @@
 
 namespace OracleColours
 {
-    const juce::Colour bg     { 0xff0e0e11 };
-    const juce::Colour panel  { 0xff1d1e23 };
-    const juce::Colour line   { 0xff34353d };
-    const juce::Colour text   { 0xfff4f4f5 };
-    const juce::Colour dim    { 0xffa4a4b0 };
-    const juce::Colour gold   { 0xffff883c };
+    const juce::Colour bg     { 0xff0c0a08 };
+    const juce::Colour panel  { 0xff201c17 };
+    const juce::Colour line   { 0xff393228 };
+    const juce::Colour text   { 0xffefe6d3 };
+    const juce::Colour dim    { 0xffb4aa9b };
+    const juce::Colour gold   { 0xffd9b56c };
 }
 
 class OracleLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
     OracleLookAndFeel();
+    juce::Typeface::Ptr buttonFace;
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
     void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
     void drawComboBox(juce::Graphics&,int,int,bool,int,int,int,int,juce::ComboBox&) override;
@@ -73,6 +74,7 @@ private:
     std::unique_ptr<Orbit> orbit;
     juce::OwnedArray<Pad> triggers;
     juce::Image art, brand;
+    juce::Typeface::Ptr wordFace, titleFace;
     juce::StringArray favourites;
     juce::TextButton saved {"Saved"}, clear {"Clear"};
     juce::TextButton gmTab {"GM rack"}, partsTab {"Sections"}, stemsTab {"Stems"};

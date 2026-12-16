@@ -22,7 +22,7 @@ OracleLookAndFeel::OracleLookAndFeel()
     setColour (TextButton::buttonColourId, panel);
     setColour (TextButton::buttonOnColourId, gold);
     setColour (TextButton::textColourOffId, text);
-    setColour (TextButton::textColourOnId, Colour(0xffffaa6b));
+    setColour (TextButton::textColourOnId, Colour(0xfff8e7b2));
     setColour (ComboBox::backgroundColourId, panel);
     setColour (ComboBox::outlineColourId, line);
     setColour (ComboBox::textColourId, text);
@@ -56,17 +56,19 @@ namespace
     }
 
     // Only the transport and kit stepper have raised surfaces.
-    void keycap(Graphics& g,Rectangle<float> r,bool hot,bool down,bool orange)
+    void keycap(Graphics& g,Rectangle<float> r,bool hot,bool down,bool gilded)
     {
         const auto radius=r.getHeight()/2.f;
         g.setColour(Colours::black.withAlpha(.74f));
         g.fillRoundedRectangle(r.translated(0,1.3f),radius);
         r=r.withTrimmedBottom(2.f).translated(0,down?2.f:0.f);
-        auto hi=orange?Colour(0xffffb571):Colour(0xff41434b);
-        auto lo=orange?Colour(0xfff77728):Colour(0xff22232a);
+        auto hi=gilded?Colour(0xfffbeebf):Colour(0xff443e36);
+        auto lo=gilded?Colour(0xffb48537):Colour(0xff211e1a);
         if(hot){hi=hi.brighter(.11f);lo=lo.brighter(.13f);}
         if(down)std::swap(hi,lo);
-        g.setGradientFill(ColourGradient(hi,0,r.getY(),lo,0,r.getBottom(),false));
+        ColourGradient finish(hi,0,r.getY(),lo,0,r.getBottom(),false);
+        if(gilded && !down)finish.addColour(.46,Colour(0xffe2bd70));
+        g.setGradientFill(finish);
         g.fillRoundedRectangle(r,r.getHeight()/2.f);
         g.setColour(Colours::white.withAlpha(down?.05f:.17f));
         g.drawRoundedRectangle(r.reduced(.5f),r.getHeight()/2.f,1.f);
@@ -106,7 +108,7 @@ void OracleLookAndFeel::drawButtonText(Graphics& g,TextButton& b,bool over,bool 
     const auto id=b.getComponentID();
     const bool on=b.getToggleState();
     const bool lit=over||down||b.hasKeyboardFocus(false);
-    auto ink=(id=="transport"||id=="shuffle")?Colour(0xff251509):on?Colour(0xffffa058):lit?text:isTab(b)?Colour(0xffc7c8cf):text;
+    auto ink=(id=="transport"||id=="shuffle")?Colour(0xff211508):on?Colour(0xfff8e7b2):lit?text:isTab(b)?Colour(0xffd6cbb7):text;
     if(!b.isEnabled())ink=ink.withAlpha(.43f);
     g.setColour(ink);
     auto r=b.getLocalBounds().translated(0,down?1:id=="transport"||id=="shuffle"||id=="step"?-1:0);
@@ -162,8 +164,10 @@ void OracleLookAndFeel::drawComboBox(Graphics& g,int width,int height,bool press
     g.strokePath(p,PathStrokeType(1.7f,PathStrokeType::curved,PathStrokeType::rounded));
 }
 
-Font OracleLookAndFeel::getTextButtonFont (TextButton&, int h)
+Font OracleLookAndFeel::getTextButtonFont (TextButton& b, int h)
 {
+    if(buttonFace && (b.getComponentID()=="shuffle" || b.getComponentID()=="transport"))
+        return FontOptions(buttonFace).withHeight(jmin(16.5f,h*.58f));
     return uiFont(jmin (13.8f, h * 0.5f), Font::bold);
 }
 
@@ -214,11 +218,11 @@ struct BeatRow : Component
         bool saved=ed.isSaved(b.base);
         const auto lit=selected||playing||isMouseOver();
         if(lit)keycap(g,ib.withSizeKeepingCentre(27,29),isMouseOver(),isMouseButtonDown(),true);
-        drawPlay(g,ib.translated(0,lit?-1.f:0.f),playing,lit?Colour(0xff241408):dim);
+        drawPlay(g,ib.translated(0,lit?-1.f:0.f),playing,lit?Colour(0xff211508):dim);
         auto starArea=getLocalBounds().removeFromRight(35).toFloat();
         Path star;
         star.addStar(starArea.getCentre(),5,4.6f,8.5f);
-        g.setColour(saved?gold:Colour(0xff80818c));
+        g.setColour(saved?gold:Colour(0xff928879));
         if(saved)g.fillPath(star);else g.strokePath(star,PathStrokeType(1.2f));
         auto area=getLocalBounds().withTrimmedLeft(42).withTrimmedRight(35).reduced(0,6);
         auto tag=area.removeFromRight(51);
@@ -227,7 +231,7 @@ struct BeatRow : Component
         g.setFont(uiFont(10.5f,Font::bold).withKerningFactor(.06f));g.setColour(dim);
         g.drawText("BPM",tag.withTrimmedTop(tag.getHeight()/2),Justification::centredRight);
         auto top=area.removeFromTop(area.getHeight()/2);
-        g.setColour(selected?Colour(0xffffb880):text);
+        g.setColour(selected?Colour(0xfff8e7b2):text);
         g.setFont(uiFont(15.7f,Font::bold));
         g.drawFittedText(b.style+" "+String(b.number).paddedLeft('0',2),top,Justification::centredLeft,1,.76f);
         g.setColour(dim);g.setFont(uiFont(12.6f));
@@ -292,7 +296,7 @@ struct FileRow : Component
         auto a = r.reduced (6, 0).withTrimmedLeft (30);
         const bool full=d.file.group==BeatFile::WholeSong || d.file.order<0;
         auto icon=a.removeFromLeft(24).toFloat();
-        g.setColour(full?gold:Colour(0xff9395a0));
+        g.setColour(full?gold:Colour(0xffb6a58d));
         for (int j=0;j<3;++j) {
             g.fillRoundedRectangle(icon.getX()+(j==1?5.f:0.f),icon.getCentreY()-6.f+4.4f*j,j==0?10.f:j==1?8.f:6.f,2.4f,.8f);
         }
@@ -428,15 +432,15 @@ struct OracleEditor::Orbit : Button
             ring(r-1,8,gold.withAlpha(.08f));ring(r,2,gold);
         }
         if(pulse>0){
-            ring(r*(1.015f+.21f*(1.f-pulse)),1.6f,Colour(0xffffb773).withAlpha(.94f*pulse));
+            ring(r*(1.015f+.21f*(1.f-pulse)),1.6f,Colour(0xfff8e7b2).withAlpha(.94f*pulse));
             ring(r*(1.f+.17f*(1.f-pulse)),4.f,gold.withAlpha(.51f*pulse));
         }
-        ring(r*1.061f,1,Colour(0xffffb570).withAlpha(.22f+.4f*glow));
+        ring(r*1.061f,1,Colour(0xffe2bd70).withAlpha(.22f+.4f*glow));
         ring(r*1.16f,1,Colours::white.withAlpha(.1f));
         for(int i=0;i<180;++i) {
             auto angle=pi*i/90.f;
             const auto peak=glow*(.5f+.5f*std::sin(angle*13+sweep*4))*std::abs(std::cos(angle*7-sweep));
-            auto c=(i%5==0?Colour(0xffffd6a5):Colour(0xffc68659));
+            auto c=(i%5==0?Colour(0xfffbeebf):Colour(0xffb68c46));
             g.setColour(c.withAlpha(jmin(1.f,(i%5==0?.7f:.34f)+peak)));
             g.drawLine(Line<float>(radial(angle,r*1.08f),radial(angle,r*(1.08f+peak*.098f)+(i%5==0?6.f:2.6f))),i%5==0?1.5f:1.f);
         }
@@ -445,8 +449,8 @@ struct OracleEditor::Orbit : Button
         g.setColour(Colour(0xfffff0c7));g.fillEllipse(dot.x-3,dot.y-3,6,6);
         ring(r*(.947f+glow*.043f),1.2f+glow*3.f,gold.withAlpha(.12f+.63f*glow));
         float d=r*(pressed?.768f:.81f);
-        ColourGradient surface(Colour(0xff25252a),x,y-d,Colour(0xff09090c),x,y+d,false);
-        surface.addColour(.53,Colour(0xff101014));
+        ColourGradient surface(Colour(0xff2c2720),x,y-d,Colour(0xff090705),x,y+d,false);
+        surface.addColour(.53,Colour(0xff120f0c));
         g.setGradientFill(surface);g.fillEllipse(x-d,y-d,d*2,d*2);
         ring(d,1.2f,over?gold:Colour(0xff59504c));
         for (int j=0;j<7;++j)ring(d-3.f-1.6f*j,.45f,Colours::black.withAlpha(.54f));
@@ -461,6 +465,8 @@ struct OracleEditor::Orbit : Button
             g.fillPath(play.createPathWithRoundedCorners(2.f));
         }
         type(g,OracleColours::text,jlimit(10.f,14.f,r*.144f),.1f);
+        if(owner.lnf.buttonFace)
+            g.setFont(FontOptions(owner.lnf.buttonFace).withHeight(jlimit(12.f,17.f,r*.16f)).withKerningFactor(.06f));
         g.drawText(label,0,mid+roundToInt(w*.75f),getWidth(),17,centre);
         if(s.playing&&r>74) {
             type(g,gold,11,.05f);
@@ -504,7 +510,7 @@ struct OracleEditor::Pad : Button
         auto bounds=getLocalBounds().toFloat();
         auto& s=owner.proc.sampler;
         auto lit=glow;
-        auto tint=index==12?Colour(0xffffb24f):gold;
+        auto tint=index==12?Colour(0xffe2bd70):gold;
         auto w=getWidth(), h=getHeight();
         const float energy=jmax(over?.12f:0.f,lit);
         if(energy>0){
@@ -522,7 +528,7 @@ struct OracleEditor::Pad : Button
             g.setColour(tint.interpolatedWith(Colours::white,lit*.82f).withAlpha(.62f+.37f*wave[j]));
             g.fillRoundedRectangle(10+j*spacing,y-height,jmax(.8f,spacing*.71f),height*2,.53f);
         }
-        g.setColour(Colour(0xff303135));g.drawHorizontalLine(h-29,6.f,w-6.f);
+        g.setColour(Colour(0xff393228));g.drawHorizontalLine(h-29,6.f,w-6.f);
         if(s.layers>1){
             arrow(g,10,h-15,-1.7f,over?gold:dim);arrow(g,w-10.f,h-15,1.7f,over?gold:dim);
         }
@@ -594,7 +600,7 @@ struct OracleEditor::Roll final : Component
         {
             float y=top+row*i;
             if((i%2)==0){g.setColour(Colours::white.withAlpha(.025f));g.fillRect(left,y,w-left,row);}
-            type(g,Colour(0xffc7c7d0),jlimit(11.5f,14.f,row*.92f),0,false);
+            type(g,Colour(0xffd7ccb7),jlimit(11.5f,14.f,row*.92f),0,false);
             g.drawText(labels[i],5,roundToInt(y),89,roundToInt(row),Justification::centredLeft);
         }
         for(int i=0;i<pageBars;++i) {
@@ -603,7 +609,7 @@ struct OracleEditor::Roll final : Component
             if(playhead>=start+i && playhead<start+i+1) {
                 g.setColour(gold.withAlpha(.065f));g.fillRect(x,0.f,width,h);
             }
-            type(g,Colour(0xffb1b2bc),12.f,.025f);
+            type(g,Colour(0xffc2b69f),12.f,.025f);
             g.drawText(String(start+i+1),roundToInt(x)+4,0,60,roundToInt(top),Justification::centredLeft);
             for(int j=0;j<16;++j){
                 g.setColour(Colours::white.withAlpha(j==0?.23f:j%4==0?.105f:.035f));
@@ -621,13 +627,13 @@ struct OracleEditor::Roll final : Component
             float y=top+(hit.lane+.5f)*row-blockH*.5f;
             if(bass)y+=row*jlimit(-.24f,.24f,(55-hit.pitch)*.023f);
             const bool struck=playhead>=hit.at && playhead-hit.at<.044f;
-            auto col=bass?Colour(0xffffd09a):hit.lane==3||hit.lane==4?Colour(0xffffb16e):gold;
+            auto col=bass?Colour(0xfffbeebf):hit.lane==3||hit.lane==4?Colour(0xffe6c88b):gold;
             g.setColour(struck?Colours::white:col.withAlpha(.15f+.85f*hit.velocity));
             g.fillRoundedRectangle(x,y,len,blockH,1.1f);
         }
         if(playhead>=0){
             float x=left+(playhead-start)*width;
-            g.setColour(Colour(0xffffdfa8));g.fillRect(x-1,0.f,1.6f,h);
+            g.setColour(Colour(0xfffbeebf));g.fillRect(x-1,0.f,1.6f,h);
             Path triangle;triangle.addTriangle(x-4,0,x+4,0,x,6);g.fillPath(triangle);
         }
     }
@@ -654,7 +660,7 @@ static void drawCurrent(Graphics& g,Rectangle<int> r,Point<float> centrePoint,fl
             if(!j)wave.startNewSubPath(x,y);else wave.lineTo(x,y);
         }
         const float glow=.24f+.1f*std::sin(phase*3+z*5)+.2f*energy;
-        g.setColour(Colour(k%4?0xffff682c:0xffffb56e).withAlpha(glow));
+        g.setColour(Colour(k%4?0xffd7a24f:0xffe34b3c).withAlpha(glow));
         g.strokePath(wave,PathStrokeType(k%5?.7f:1.15f));
     }
     for(int k=1;k<=55;++k){
@@ -662,7 +668,7 @@ static void drawCurrent(Graphics& g,Rectangle<int> r,Point<float> centrePoint,fl
         float y=position(u,std::sin(k*3.48f));
         float a=.33f+.28f*std::sin(phase*3.f+k*7.1f)+.32f*energy;
         float size=1.f+(k%4)*.37f+kick*.8f;
-        g.setColour(Colour(0xffffc381).withAlpha(a));g.fillEllipse(x0+u*w,y,size,size);
+        g.setColour(Colour(0xffffde8c).withAlpha(a));g.fillEllipse(x0+u*w,y,size,size);
     }
 }
 
@@ -1235,7 +1241,35 @@ void OracleEditor::timerCallback()
     const bool loaded=sampler.ready.load();
     if(sampler.ready && sampler.artwork()!=artPath){
         artPath=sampler.artwork();
-        art=ImageCache::getFromFile(artPath);
+        // Render the original eclipse through a warm two-tone palette once per load.
+        // Never change a shared ImageCache entry or do image work on the audio thread.
+        art=ImageCache::getFromFile(artPath).createCopy();
+        if(art.isValid()){
+            Image::BitmapData pixels(art,Image::BitmapData::readWrite);
+            Colour tones[256];
+            for(int j=0;j<256;++j)
+                tones[j]=j<120?Colour(0xff060504).interpolatedWith(Colour(0xff934923),j/120.f)
+                       :j<210?Colour(0xff934923).interpolatedWith(Colour(0xffe6b353),(j-120)/90.f)
+                             :Colour(0xffe6b353).interpolatedWith(Colour(0xfffff1bf),(j-210)/45.f);
+            for(int v=0;v<pixels.height;++v)
+                for(int u=0;u<pixels.width;++u){
+                    auto c=pixels.getPixelColour(u,v);
+                    int intensity=(c.getRed()*3+c.getGreen())/4;
+                    pixels.setPixelColour(u,v,tones[intensity].withAlpha(c.getAlpha()));
+                }
+        }
+        auto loadFace=[&](const String& name)->Typeface::Ptr {
+            MemoryBlock data;
+            auto file=artPath.getSiblingFile("Typography").getChildFile(name+".ttf");
+            if(file.getSize()>0 && file.getSize()<1000000 && file.loadFileAsData(data))
+                return Typeface::createSystemTypefaceFor(data.getData(),data.getSize());
+            return {};
+        };
+        wordFace=loadFace("pirataone");
+        titleFace=loadFace("cinzel");
+        lnf.buttonFace=loadFace("poppins");
+        beatTitle.setFont(titleFace?FontOptions(titleFace).withHeight(30.f).withKerningFactor(.015f)
+                                  :uiFont(27.5f,Font::bold));
         brand=ImageCache::getFromFile(artPath.getSiblingFile("Grind Studio.png"));
         repaint();
     }
@@ -1293,17 +1327,31 @@ void OracleEditor::paint(Graphics& g)
 {
     g.fillAll(bg);
     const int w=getWidth(), h=getHeight();
-    g.setColour(Colour(0xff131418));g.fillRect(0,0,w,59);
+    g.setColour(Colour(0xff13100d));g.fillRect(0,0,w,59);
     g.setColour(line);g.drawHorizontalLine(59,0.f,(float)w);
-    // Custom eclipse mark and wordmark.
-    g.setColour(gold);
-    for(int j=0;j<3;++j) {
-        auto d=31.f-j*6;
-        g.drawEllipse(19.5f+j*3,14.f+j*3,d,d,j==0?2.3f:1.15f);
+    // The eye and faceted diamond from the ORACLE cover.
+    ColourGradient foil(Colour(0xfffbeebf),0,11,Colour(0xffe9c983),0,48,false);
+    foil.addColour(.38,Colour(0xffe2bd70));
+    foil.addColour(.72,Colour(0xffaf843c));
+    g.setGradientFill(foil);
+    for(int i=0;i<36;++i){
+        float theta=MathConstants<float>::twoPi*i/36.f;
+        float dx=std::cos(theta),dy=std::sin(theta);
+        float len=i%2?21.f:24.f;
+        g.drawLine(41+dx*21.f,29.5f+dy*13.f,41+dx*len*1.17f,29.5f+dy*len*.93f,.9f);
     }
-    g.setColour(Colour(0xff131418));g.fillEllipse(34,18,14,20);
-    g.setColour(Colour(0xffffc98a));g.fillEllipse(46.5f,19.f,4.f,4.f);
-    type(g,text,25,.16f);g.drawText("ORACLE",62,10,160,38,Justification::centredLeft);
+    Path eye;
+    eye.startNewSubPath(22,29.5f);
+    eye.quadraticTo(41,10,60,29.5f);eye.quadraticTo(41,49,22,29.5f);
+    eye.closeSubPath();
+    g.strokePath(eye,PathStrokeType(1.45f));
+    g.drawEllipse(32.5f,21,17,17,1.1f);
+    Path gem;
+    gem.startNewSubPath(35,28);gem.lineTo(37.8f,25);gem.lineTo(44.2f,25);
+    gem.lineTo(47,28);gem.lineTo(41,35.8f);gem.closeSubPath();g.fillPath(gem);
+    if(wordFace)g.setFont(FontOptions(wordFace).withHeight(46.f).withKerningFactor(.048f));
+    else g.setFont(uiFont(23.f,Font::bold).withKerningFactor(.11f));
+    g.drawText("ORACLE",80,0,120,58,Justification::centredLeft);
     g.setColour(line);g.drawVerticalLine(207,16,43);
     if(brand.isValid()) {
         g.setImageResamplingQuality(Graphics::highResamplingQuality);
@@ -1323,12 +1371,13 @@ void OracleEditor::paint(Graphics& g)
         g.drawVerticalLine(box==left?box.getRight():box.getX(),b.getY(),b.getBottom());
     }
     type(g,text,12.7f,.13f);
+    if(titleFace)g.setFont(FontOptions(titleFace).withHeight(15.f).withKerningFactor(.055f));
     g.drawText("LIBRARY",left.getX()+14,left.getY(),85,44,Justification::centredLeft);
+    g.drawText("MIDI FILES",right.getX()+15,right.getY(),110,44,Justification::centredLeft);
     if(!all.empty() && shown.empty()){
         type(g,dim,15,0,false);
         g.drawFittedText(saved.getToggleState()&&favourites.isEmpty()?"Star a beat to save it here.":"No matches. Try Clear to see all beats.",left.reduced(24,60),centre,3);
     }
-    g.drawText("MIDI FILES",right.getX()+15,right.getY(),110,44,Justification::centredLeft);
     if(all.empty()) {
         type(g,dim,15,0,false);
         g.drawFittedText(proc.library->isScanning()?"Reading your beats...":"Extract MIDI DRUMS BIBLE and select its main folder.",left.reduced(19,0).translated(0,-29),centre,3);
@@ -1337,7 +1386,7 @@ void OracleEditor::paint(Graphics& g)
     {
         Graphics::ScopedSaveState saveState(g);
         g.reduceClipRegion(stage);
-        g.setColour(Colour(0xff07070a));g.fillRect(stage);
+        g.setColour(Colour(0xff060504));g.fillRect(stage);
         auto mid=orbit->getBounds().getCentre().toFloat();
         float radius=orbit->getWidth()*.40f;
         if(art.isValid()){
@@ -1359,13 +1408,13 @@ void OracleEditor::paint(Graphics& g)
     }
     auto deck=h-deckHeight();
     g.setColour(line);g.drawHorizontalLine(deck,18.f,(float)w-18);
-    g.setGradientFill(ColourGradient(Colour(0xff191a1f),0,(float)deck+44,Colour(0xff101114),0,(float)h-33,false));
+    g.setGradientFill(ColourGradient(Colour(0xff1b1712),0,(float)deck+44,Colour(0xff100e0b),0,(float)h-33,false));
     g.fillRect(0,deck+44,w,h-deck-77);
     g.setColour(line);g.drawHorizontalLine(deck+44,0.f,(float)w);g.drawHorizontalLine(h-33,0.f,(float)w);
     if(showKit){
         type(g,dim,11.6f,.06f);g.drawText("INPUT",input.getX()-58,deck+1,51,42,Justification::centredRight);
     }
-    type(g,dim,11.4f,.10f);g.drawText("ORACLE    1.3.0",w-175,h-30,154,29,Justification::centredRight);
+    type(g,dim,11.4f,.10f);g.drawText("MIDI DRUMS BIBLE     /     1.3.0",w-247,h-30,226,29,Justification::centredRight);
 }
 
 void OracleEditor::resized()

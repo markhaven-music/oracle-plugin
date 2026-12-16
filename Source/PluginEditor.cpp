@@ -97,21 +97,29 @@ struct BeatRow : Component
         bool playing = false;
         if (auto* op = dynamic_cast<OracleProcessor*> (p))
             playing = op->isPreviewing() && op->currentPreview() == b.mp3;
-        auto ib = getLocalBounds().removeFromLeft (40).toFloat();
-        if (b.mp3.existsAsFile()) drawPlay (g, ib, playing, playing ? gold : (selected ? text : dim));
-
-        auto area = getLocalBounds().withTrimmedLeft (40).reduced (0, 6);
-        auto right = area.removeFromRight (68);
-        g.setColour (selected?gold:dim);
-        g.setFont (FontOptions (13.5f, Font::bold));
-        g.drawText (String (b.bpm) + " BPM", right.withTrimmedRight (5), Justification::centredRight);
-
-        auto top = area.removeFromTop (area.getHeight() / 2);
-        g.setFont (FontOptions (15.0f, Font::bold));
-        g.drawText (b.style + "  " + String ("Beat ") + String (b.number).paddedLeft ('0', 2), top, Justification::bottomLeft);
-        g.setColour (dim);
-        g.setFont (FontOptions (12.5f));
-        g.drawText (feelingsText (b.feelings), area, Justification::topLeft);
+        auto ib = getLocalBounds().removeFromLeft(42).toFloat();
+        bool saved=ed.isSaved(b.base);
+        const auto lit=selected||playing||isMouseOver();
+        g.setColour(lit?gold:Colour(0xff303139));
+        g.fillEllipse(ib.withSizeKeepingCentre(26,26));
+        drawPlay(g,ib,playing,lit?Colours::black:text);
+        auto starArea=getLocalBounds().removeFromRight(35).toFloat();
+        Path star;
+        star.addStar(starArea.getCentre(),5,4.6f,8.5f);
+        g.setColour(saved?gold:Colour(0xff80818c));
+        if(saved)g.fillPath(star);else g.strokePath(star,PathStrokeType(1.2f));
+        auto area=getLocalBounds().withTrimmedLeft(42).withTrimmedRight(35).reduced(0,6);
+        auto tag=area.removeFromRight(51);
+        g.setFont(FontOptions(14.f,Font::bold));g.setColour(selected?gold:text);
+        g.drawText(String(b.bpm),tag.withHeight(tag.getHeight()/2),Justification::centredRight);
+        g.setFont(FontOptions(10.5f,Font::bold).withKerningFactor(.06f));g.setColour(dim);
+        g.drawText("BPM",tag.withTrimmedTop(tag.getHeight()/2),Justification::centredRight);
+        auto top=area.removeFromTop(area.getHeight()/2);
+        g.setColour(selected?Colour(0xffffb880):text);
+        g.setFont(FontOptions(15.7f,Font::bold));
+        g.drawFittedText(b.style+" "+String(b.number).paddedLeft('0',2),top,Justification::centredLeft,1,.76f);
+        g.setColour(dim);g.setFont(FontOptions(12.6f));
+        g.drawText(feelingsText(b.feelings),area,Justification::centredLeft);
     }
 
     void mouseEnter (const MouseEvent&) override { repaint(); }
@@ -120,18 +128,19 @@ struct BeatRow : Component
     void mouseDown (const MouseEvent& e) override
     {
         dragging = false;
-        if (e.x < 40) ed.togglePreview (row);
+        if(e.x>=getWidth()-35) {ed.toggleSaved(row);return;}
+        if (e.x < 42) ed.togglePreview (row);
         else ed.selectBeat (row);
     }
 
     void mouseDoubleClick (const MouseEvent& e) override
     {
-        if (e.x >= 40) ed.togglePreview (row);
+        if (e.x >= 42 && e.x<getWidth()-35) ed.togglePreview (row);
     }
 
     void mouseDrag (const MouseEvent& e) override
     {
-        if (dragging || e.getDistanceFromDragStart() < 6 || row < 0) return;
+        if (dragging || e.getDistanceFromDragStart() < 6 || row < 0 || row >= (int)ed.results().size() || e.getMouseDownX() >= getWidth()-35) return;
         dragging = true;
         // a whole beat dragged out = its full song
         for (auto& f : BeatLibrary::filesOf (ed.results()[(size_t) row]))
@@ -168,13 +177,20 @@ struct FileRow : Component
             for (int j = 0; j < 2; ++j)
                 g.fillEllipse (box.getX() + 12 + j * 5, box.getCentreY() - 6 + i * 5, 2.4f, 2.4f);
 
-        auto a = r.reduced (6, 0).withTrimmedLeft (32);
+        auto a = r.reduced (6, 0).withTrimmedLeft (30);
+        const bool full=d.file.group==BeatFile::WholeSong || d.file.order<0;
+        auto icon=a.removeFromLeft(24).toFloat();
+        g.setColour(full?gold:Colour(0xff9395a0));
+        for (int j=0;j<3;++j) {
+            g.fillRoundedRectangle(icon.getX()+(j==1?5.f:0.f),icon.getCentreY()-6.f+4.4f*j,j==0?10.f:j==1?8.f:6.f,2.4f,.8f);
+        }
         g.setColour (dim);
         g.setFont (FontOptions (12.5f));
-        g.drawText (d.file.detail, a.removeFromRight (jmin(86,a.getWidth()/3)).withTrimmedRight (12), Justification::centredRight);
+        if (d.file.detail.isNotEmpty())
+            g.drawFittedText(d.file.detail,a.removeFromRight(jmin(108,a.getWidth()*2/5)).withTrimmedRight(9),Justification::centredRight,1,.75f);
         g.setColour (text);
         g.setFont (FontOptions (14.5f, Font::bold));
-        g.drawText (d.file.label, a, Justification::centredLeft);
+        g.drawFittedText (d.file.label, a, Justification::centredLeft,1,.75f);
     }
 
     void mouseEnter (const MouseEvent&) override { repaint(); }
@@ -409,6 +425,29 @@ OracleEditor::OracleEditor (OracleProcessor& p)
     filesModel = std::make_unique<FilesModel> (*this);
 
     auto& ui = proc.ui;
+    favourites=StringArray::fromLines(proc.library->settings().getValue("favourites"));
+    favourites.removeEmptyStrings();
+    group=jlimit(0,2,(int)ui.getProperty("fileView",0));
+    gmTab.setComponentID("gm");
+    partsTab.setComponentID("sections");
+    stemsTab.setComponentID("stems");
+    saved.setComponentID("saved");
+    saved.setClickingTogglesState(true);
+    saved.onClick=[this]{refilter();};
+    saved.setTooltip("Only the beats you starred on this computer");
+    clear.onClick=[this]{
+        saved.setToggleState(false,dontSendNotification);
+        anySpeed.setToggleState(true,dontSendNotification);
+        for(auto* b:feelings)b->setToggleState(false,dontSendNotification);
+        styleChoice={};styleBox.setSelectedId(1,dontSendNotification);
+        search.setText({},false);
+        refilter();
+    };
+    clear.setTooltip("Clear tempo, mood, style, text and saved-only filters");
+    gmTab.onClick=[this]{chooseGroup(0);};
+    partsTab.onClick=[this]{chooseGroup(1);};
+    stemsTab.onClick=[this]{chooseGroup(2);};
+    for(auto* b:{&saved,&clear,&gmTab,&partsTab,&stemsTab})addAndMakeVisible(b);
     styleChoice = ui.getProperty ("style", "").toString();
 
     for (auto* l : { &speedLabel, &feelLabel, &styleLabel })
@@ -463,12 +502,15 @@ OracleEditor::OracleEditor (OracleProcessor& p)
     };
     addAndMakeVisible (styleBox);
 
-    search.setTextToShowWhenEmpty ("Search beats", dim);
+    search.setTextToShowWhenEmpty ("Search style, mood or beat number", dim);
+    search.setColour(TextEditor::outlineColourId,Colours::transparentBlack);
+    search.setColour(TextEditor::backgroundColourId,Colours::transparentBlack);
+    search.setColour(TextEditor::focusedOutlineColourId,Colours::transparentBlack);
     search.setText (ui.getProperty ("search", "").toString(), false);
     search.onTextChange = [this] { refilter(); };
     search.setFont (FontOptions (15.0f));
     search.setJustification (Justification::centredLeft);
-    search.setIndents (12, 0);
+    search.setIndents (34, 0);
     addAndMakeVisible (search);
 
     ask.onClick = [this]
@@ -562,6 +604,8 @@ OracleEditor::OracleEditor (OracleProcessor& p)
     setResizeLimits (1000, 700, 1820, 1220);
     setSize (jmax(1000,(int) ui.getProperty ("w", 1190)), jmax(700,(int) ui.getProperty ("h", 806)));
     timerCallback();
+    if(selected<=0)beatsList.setVerticalPosition(0);
+    else beatsList.scrollToEnsureRowIsOnscreen(selected);
     startTimerHz (36);
 }
 
@@ -577,6 +621,7 @@ OracleEditor::~OracleEditor()
 void OracleEditor::save()
 {
     auto& ui = proc.ui;
+    ui.setProperty("fileView",group,nullptr);
     ui.setProperty ("bpm", bpm.getValue(), nullptr);
     ui.setProperty ("anySpeed", anySpeed.getToggleState(), nullptr);
     ui.setProperty ("halfDouble", halfDouble.getToggleState(), nullptr);
@@ -641,6 +686,7 @@ void OracleEditor::refilter (bool keepSelection)
     std::vector<Hit> hits;
     for (auto& b : all)
     {
+        if(saved.getToggleState()&&!favourites.contains(b.base))continue;
         if (mask != 0 && (b.feelings & mask) == 0) continue;
         if (styleChoice.startsWith ("family:") && b.family != styleChoice.substring (7)) continue;
         if (styleChoice.isNotEmpty() && ! styleChoice.startsWith ("family:") && b.style != styleChoice) continue;
@@ -674,12 +720,26 @@ void OracleEditor::refilter (bool keepSelection)
     if (selected < 0 && ! shown.empty()) selected = 0;
 
     auto n = (int) shown.size();
-    countLabel.setText (all.empty() ? String() : (n == 0 ? String ("No results. Clear filters.")
-                                                          : String (n) + (n == 1 ? " beat fits" : " beats fit")), dontSendNotification);
+    saved.setButtonText("Saved "+String(favourites.size()));
+    countLabel.setText (all.empty() ? String() : (n == 0 ? String ("0 results")
+                                                          : String(n)), dontSendNotification);
     beatsList.updateContent();
+    if(selected<=0)beatsList.setVerticalPosition(0);
+    else if(beatsList.getHeight()>0)beatsList.scrollToEnsureRowIsOnscreen(selected);
     beatsList.repaint();
     showFiles();
     save();
+    repaint();
+}
+
+void OracleEditor::toggleSaved(int row)
+{
+    if(row<0||row>=(int)shown.size())return;
+    auto id=shown[(size_t)row].base;
+    if(favourites.contains(id)) favourites.removeString(id);else favourites.add(id);
+    proc.library->settings().setValue("favourites",favourites.joinIntoString("\n"));
+    saved.setButtonText("Saved "+String(favourites.size()));
+    if(saved.getToggleState())refilter();else beatsList.repaint();
 }
 
 void OracleEditor::selectBeat (int row)
@@ -703,21 +763,48 @@ void OracleEditor::showFiles()
         auto& b = shown[(size_t) selected];
         beatTitle.setText (b.style + "  Beat " + String (b.number).paddedLeft ('0', 2), dontSendNotification);
         beatInfo.setText (String (b.bpm) + " BPM  ·  " + feelingsText (b.feelings) + "  ·  " + b.family, dontSendNotification);
-        int last = -1;
-        for (auto& f : BeatLibrary::filesOf (b))
-        {
-            if ((int) f.group != last) { files.push_back ({ true, BeatFile::groupName (f.group), {} }); last = (int) f.group; }
-            files.push_back ({ false, {}, f });
+        available=BeatLibrary::filesOf(b);
+        fullRack=File();
+        for(auto& f:available) {
+            if(f.group!=BeatFile::OneTrack)continue;
+            if(f.order==-100)fullRack=f.file;
+            for(const auto& part:available) {
+                if(part.group==BeatFile::OneTrack||part.group==BeatFile::DrumsAlone)continue;
+                if(part.label==f.label && part.detail.containsIgnoreCase("bar")) {f.detail=part.detail;break;}
+            }
         }
         listen.setEnabled (b.mp3.existsAsFile());
     }
     else
     {
+        available.clear();fullRack=File();
         beatTitle.setText ({}, dontSendNotification);
         beatInfo.setText ({}, dontSendNotification);
         listen.setEnabled (false);
     }
     orbit->repaint();
+    chooseGroup(group);
+}
+
+void OracleEditor::chooseGroup(int index)
+{
+    group=index;
+    gmTab.setToggleState(group==0,dontSendNotification);
+    partsTab.setToggleState(group==1,dontSendNotification);
+    stemsTab.setToggleState(group==2,dontSendNotification);
+    files.clear();
+    int last=-1;
+    for(const auto& f:available){
+        auto tab=f.group==BeatFile::OneTrack?0:f.group==BeatFile::DrumsAlone?2:1;
+        if(tab!=group)continue;
+        if(last!=(int)f.group){
+            const auto title=f.group==BeatFile::OneTrack?String("DRUMS + BASS"):BeatFile::groupName(f.group);
+            files.push_back({true,title,{}});
+            last=(int)f.group;
+        }
+        files.push_back({false,{},f});
+    }
+    proc.ui.setProperty("fileView",group,nullptr);
     filesList.setVerticalPosition(0);
     filesList.updateContent();
     filesList.repaint();
@@ -761,10 +848,7 @@ void OracleEditor::chooseFolder()
 
 File OracleEditor::gmFile() const
 {
-    for(const auto& row:files)
-        if(!row.header && row.file.group==BeatFile::OneTrack && row.file.order==-100)
-            return row.file.file;
-    return {};
+    return fullRack;
 }
 
 void OracleEditor::startMidi()
@@ -805,6 +889,7 @@ void OracleEditor::timerCallback()
     if(sampler.ready && sampler.artwork()!=artPath){
         artPath=sampler.artwork();
         art=ImageCache::getFromFile(artPath);
+        brand=ImageCache::getFromFile(artPath.getSiblingFile("Grind Studio.png"));
         repaint();
     }
     const bool selectedNow=selected>=0 && selected<(int)shown.size();
@@ -861,7 +946,18 @@ void OracleEditor::paint(Graphics& g)
     g.setColour(Colour(0xff131418));g.fillEllipse(34,18,14,20);
     g.setColour(Colour(0xffffc98a));g.fillEllipse(46.5f,19.f,4.f,4.f);
     type(g,text,25,.16f);g.drawText("ORACLE",62,10,160,38,Justification::centredLeft);
-    type(g,dim,11.8f,.14f);g.drawText("GRIND STUDIO",207,12,135,36,Justification::centredLeft);
+    g.setColour(line);g.drawVerticalLine(207,16,43);
+    if(brand.isValid()) {
+        g.setImageResamplingQuality(Graphics::highResamplingQuality);
+        g.drawImageWithin(brand,226,18,161,23,RectanglePlacement::centred);
+    } else {
+        type(g,dim,11.8f,.14f);g.drawText("GRIND STUDIO",226,12,161,36,Justification::centredLeft);
+    }
+    auto field=search.getBounds().toFloat();
+    g.setColour(panel);g.fillRoundedRectangle(field,7);
+    g.setColour(search.hasKeyboardFocus(false)?gold:line);g.drawRoundedRectangle(field,7,1);
+    auto sx=field.getX()+16,sy=field.getCentreY()-1;
+    g.setColour(dim);g.drawEllipse(sx-5,sy-5,10,10,1.6f);g.drawLine(sx+3.8f,sy+3.8f,sx+8,sy+8,1.6f);
     type(g,dim,11.5f,.09f);g.drawText("OUTPUT",volume.getX()-69,12,65,35,Justification::centredRight);
     for(auto box:{left,right}) {
         auto b=box.toFloat();
@@ -870,7 +966,11 @@ void OracleEditor::paint(Graphics& g)
         g.drawHorizontalLine(box.getY()+45,b.getX()+12,b.getRight()-12);
     }
     type(g,text,12.7f,.13f);
-    g.drawText("BEATS",left.getX()+15,left.getY(),89,44,Justification::centredLeft);
+    g.drawText("LIBRARY",left.getX()+14,left.getY(),85,44,Justification::centredLeft);
+    if(!all.empty() && shown.empty()){
+        type(g,dim,15,0,false);
+        g.drawFittedText(saved.getToggleState()&&favourites.isEmpty()?"Star a beat to save it here.":"No matches. Try Clear to see all beats.",left.reduced(24,60),centre,3);
+    }
     g.drawText("MIDI FILES",right.getX()+15,right.getY(),110,44,Justification::centredLeft);
     if(all.empty()) {
         type(g,dim,15,0,false);
@@ -906,7 +1006,7 @@ void OracleEditor::paint(Graphics& g)
     type(g,dim,13,0,false);
     g.drawText(proc.sampler.ready?(proc.sampler.layers>1?"13 pads    /    8 sounds per pad":"Classic bank"):"Connect your WAV bank",131,deck+1,243,42,Justification::centredLeft);
     type(g,dim,11.6f,.06f);g.drawText("INPUT",input.getX()-60,deck+1,51,42,Justification::centredRight);
-    type(g,dim,11.4f,.12f);g.drawText("ORACLE    1.2",w-175,h-30,154,29,Justification::centredRight);
+    type(g,dim,11.4f,.12f);g.drawText("ORACLE    1.2.1",w-175,h-30,154,29,Justification::centredRight);
 }
 
 void OracleEditor::resized()
@@ -935,12 +1035,19 @@ void OracleEditor::resized()
     int column=roundToInt(stage.getWidth()*.268f);
     left=stage.removeFromLeft(column);stage.removeFromLeft(7);
     right=stage.removeFromRight(column);stage.removeFromRight(7);
-    countLabel.setBounds(left.getX()+76,left.getY()+7,left.getWidth()-86,31);
+    countLabel.setBounds(left.getX()+78,left.getY()+7,54,31);
+    saved.setBounds(left.getRight()-105,left.getY()+8,94,29);
     countLabel.setJustificationType(Justification::centredRight);
     beatsList.setBounds(left.reduced(3,0).withTrimmedTop(50).withTrimmedBottom(45));
-    ask.setBounds(left.reduced(11,0).withY(left.getBottom()-39).withHeight(30));
+    auto foot=left.reduced(10,0).withY(left.getBottom()-39).withHeight(30);
+    clear.setBounds(foot.removeFromLeft(foot.getWidth()/3));
+    ask.setBounds(foot.withTrimmedLeft(6));
+    auto tabs=right.reduced(8,0).withY(right.getY()+52).withHeight(27);
+    gmTab.setBounds(tabs.removeFromLeft(tabs.getWidth()/3).reduced(2,0));
+    partsTab.setBounds(tabs.removeFromLeft(tabs.getWidth()/2).reduced(2,0));
+    stemsTab.setBounds(tabs.reduced(2,0));
     listen.setBounds(right.getRight()-93,right.getY()+8,82,29);
-    filesList.setBounds(right.reduced(3,0).withTrimmedTop(48).withTrimmedBottom(6));
+    filesList.setBounds(right.reduced(3,0).withTrimmedTop(80).withTrimmedBottom(6));
     auto lower=stage.getBottom();
     int diameter=jmin(stage.getHeight()-148,stage.getWidth()-30);
     orbit->setBounds(stage.withSizeKeepingCentre(diameter,diameter).translated(0,4));

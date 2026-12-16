@@ -20,6 +20,7 @@ int main (int argc, char** argv)
     outDir.createDirectory();
 
     OracleProcessor proc;
+    proc.library->settings().removeValue("favourites"); // Isolated OracleTest preferences
     if (argc > 3 && !proc.loadKits(File(argv[3]))) return 3;
     if (argc > 3) {
         auto check=[](bool ok,const char* tag){if(!ok){std::cerr<<"FAIL "<<tag<<"\n";std::exit(2);}};
@@ -118,6 +119,26 @@ int main (int argc, char** argv)
         };
         auto& kit=proc.sampler;
         proc.prepareToPlay(48000,1600);
+        auto invoke=[&](const String& id) {
+            auto* control=dynamic_cast<Button*>(ed->findChildWithID(id));
+            if(!control)std::exit(13);
+            control->triggerClick();
+            MessageManager::getInstance()->runDispatchLoopUntil(140);
+        };
+        auto total=editor->results().size();
+        if(total!=40)return 14;
+        editor->toggleSaved(0);
+        invoke("saved");
+        if(editor->results().size()!=1)return 15;
+        invoke("saved");editor->toggleSaved(0);
+        if(editor->results().size()!=total)return 16;
+        invoke("stems");
+        if(editor->fileRows().size()<2 || editor->fileRows()[1].file.group!=BeatFile::DrumsAlone)return 17;
+        invoke("sections");
+        if(editor->fileRows().size()<2 || editor->fileRows()[1].file.group!=BeatFile::WholeSong)return 18;
+        invoke("gm");
+        if(editor->fileRows().size()<2 || editor->fileRows()[1].file.group!=BeatFile::OneTrack)return 19;
+        std::cout<<"PASS 40 Trap beats, star and filter, stem, section and GM views"<<std::endl;
         gesture(pad,0,0,true);
         if(kit.layers==8&&kit.sound[0]!=1)return 7;
         kit.sound[0]=0;kit.stop();

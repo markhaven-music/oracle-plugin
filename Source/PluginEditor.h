@@ -36,6 +36,8 @@ public:
    #endif
     // used by the list rows
     void selectBeat (int row);
+    bool isSaved(const juce::String& id) const {return favourites.contains(id);}
+    void toggleSaved(int row);
     void togglePreview (int row);
     void dragOut (const juce::File& f, juce::Component* from);
     const std::vector<Beat>& results() const { return shown; }
@@ -57,7 +59,14 @@ private:
     struct Pad;
     std::unique_ptr<Orbit> orbit;
     juce::OwnedArray<Pad> triggers;
-    juce::Image art;
+    juce::Image art, brand;
+    juce::StringArray favourites;
+    juce::TextButton saved {"Saved"}, clear {"Clear"};
+    juce::TextButton gmTab {"GM rack"}, partsTab {"Sections"}, stemsTab {"Stems"};
+    int group=0;
+    juce::File fullRack;
+    std::vector<BeatFile> available;
+    void chooseGroup(int);
     juce::File artPath;
     juce::Rectangle<int> stage, left, right;
     int previousKit=-1;

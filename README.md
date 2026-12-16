@@ -32,10 +32,12 @@ Dev check: `-DORACLE_SNAPSHOT=ON` builds `oracle_snapshot <pack folder> <out dir
 saves PNGs of the window rendered off screen.
 
 ## Sampler
-The external WAV bank and MIDI files are supplied separately. Choose Pack folder and select the extracted MIDI DRUMS BIBLE directory. Load WAV kits accepts ORACLE Kits or its parent. The ten 48 kHz WAV kits share 12 GM pads and a pitched bass on note 60. The pad and input labels show the mapping.
+The external WAV bank and MIDI files are supplied separately. Choose Pack folder and select the extracted MIDI DRUMS BIBLE directory. Load kits accepts ORACLE Kits or its parent. Each of the 10 kits has eight options on each of 12 GM drum pads and the pitched 808 pad, with note 60 as its root. The kit root holds the Classic set. Its seven sibling sounds live in Punch, Dust, Glass, Velvet, Wire, Grain and Air subfolders. The earlier Classic-only bank still works. The display reads the optional Eclipse.png next to Bank.json. The art and sounds are supplied separately from this repository.
 
-Listen plays an available reference MP3. Play MIDI plays the selected full GM song with the current bank at its original tempo. Use the kit menu to switch sounds during playback. Stop all ends the preview. The tempo button uses the host BPM to filter results.
+Listen plays an available reference MP3. Play MIDI plays the selected full GM song with the current bank at its original tempo. Click the centre ring to play or stop. Drag the ring vertically to change kits without restarting the song. The moving point follows bar position, the ring responds to the signal, and the kick produces a pulse. Tap a waveform to hear that pad. The arrows below a pad change only its sound. Click the sound name for its menu. Reset pads restores the Classic choices. The tempo button uses the host BPM to filter results.
 
-For DAW playback, drag a GM file into your project. Use Drums only for the drum track, 808 only on a second instance for the separate bass track. If the DAW preserves channels on one track, choose Drums 10 + Bass 1. The session stores kit, input mode and level. The kit location is local to the computer.
+For DAW playback, drag a GM file into your project. Use Drums only for the drum track, 808 only on a second instance for the separate bass track. If the DAW preserves channels on one track, choose Drums 10 + Bass 1. The session stores kit, pad choices, input mode and level. The kit location is local to the computer.
 
 For a developer test with the external test library, run oracle_snapshot with paths to the pack, a temporary output directory and ORACLE Kits. It checks all pads at three sample rates, plays a complete GM song through kit changes and checks state recall.
+
+To render a private demo, pass an optional fourth argument to oracle_snapshot for a new frame directory. The tool writes 30 fps JPEGs and mono 48 kHz float PCM from the loaded local library. Keep all generated previews and assets outside the repository.

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <array>
+#include <mutex>
 #include <vector>
 
 // Immutable bank prepared off the audio thread. No file reads, resizing or waiting in render().
@@ -10,11 +11,25 @@ public:
     static constexpr int keys[] {36,38,39,42,46,37,41,45,50,56,64,82,0};
     static constexpr const char* names[] {"Kick","Snare","Clap","Hat","Open","Rim","Lo tom","Mid tom","Hi tom","Bell","Conga","Shake","808"};
     static constexpr const char* styles[] {"Trap","Dark Trap","Drill","Boom Bap","RnB","Afro","Reggaeton","House","UK Garage","Electronic"};
+    static constexpr const char* voicesByName[] {"Classic","Punch","Dust","Glass","Velvet","Wire","Grain","Air"};
+    std::array<std::atomic<int>,13> sound{};
+    std::atomic<int> layers{1};
+    std::atomic<float> peak{0};
+    std::atomic<double> position{0};
     std::atomic<int> kit{0}, mode{0}; // 0 all-channel drums, 1 pitched bass, 2 GM 10 + bass 1
     std::atomic<float> level{0.78f};
     std::atomic<bool> ready{false}, playing{false};
     std::atomic<unsigned> pads{0}, meters{0};
     std::atomic<int> bar{0};
+
+    // Called on the UI thread. A weak cache shares the bank across DAW instances.
+    juce::File artwork() const { return data ? data->dir.getChildFile("Eclipse.png") : juce::File{}; }
+    std::array<float,36> overview(int pad) const
+    {
+        if (!data) return {};
+        const auto group=juce::jlimit(0,9,kit.load())*8+juce::jlimit(0,data->count-1,sound[(size_t)pad].load());
+        return data->waves[(size_t)group][(size_t)pad];
+    }
 
     void prepare(double sr)
     {
@@ -29,11 +44,26 @@ public:
     {
         if(dir.getChildFile("ORACLE Kits").isDirectory()) dir=dir.getChildFile("ORACLE Kits");
         if(!dir.isDirectory()) return false;
-        auto bank=std::make_unique<Bank>();
+        static std::mutex cacheLock;
+        static std::weak_ptr<Bank> cached;
+        std::lock_guard<std::mutex> serial(cacheLock);
+        auto bank=cached.lock();
+        if (bank && bank->dir==dir && bank->stamp==dir.getChildFile("Bank.json").getLastModificationTime())
+        {
+            install(bank);
+            return true;
+        }
+        bank=std::make_shared<Bank>();
+        bank->dir=dir;
+        bank->stamp=dir.getChildFile("Bank.json").getLastModificationTime();
+        bank->count=dir.getChildFile("01 Trap/Punch").isDirectory()?8:1;
+        if(bank->count==1 && dir.getChildFile("Bank.json").loadFileAsString().contains("\"voices\"")) return false;
         juce::WavAudioFormat wav;
         for(int i=0;i<10;++i)
+        for(int v=0;v<bank->count;++v)
         {
             auto sub=dir.getChildFile(juce::String(i+1).paddedLeft('0',2)+" "+styles[i]);
+            if (v>0) sub=sub.getChildFile(voicesByName[v]);
             for(int j=0;j<13;++j)
             {
                 auto files=sub.findChildFiles(juce::File::findFiles,false,juce::String(keys[j]).paddedLeft('0',2)+" *.wav");
@@ -43,17 +73,19 @@ public:
                 auto reader=std::unique_ptr<juce::AudioFormatReader>(wav.createReaderFor(stream.release(),true));
                 if(!reader || std::abs(reader->sampleRate-48000.0)>.001 || reader->lengthInSamples<32
                    || reader->lengthInSamples>(j==12?300000:96000)) return false;
-                auto& dest=bank->kits[(size_t)i][(size_t)j];
+                auto& dest=bank->kits[(size_t)(8*i+v)][(size_t)j];
                 dest.setSize(1,(int)reader->lengthInSamples);
                 if(!reader->read(&dest,0,dest.getNumSamples(),0,true,false)) return false;
+                auto& strip=bank->waves[(size_t)(8*i+v)][(size_t)j];
+                for(int m=0;m<36;++m)
+                {
+                    int start=dest.getNumSamples()*m/36;
+                    strip[(size_t)m]=std::sqrt(dest.getMagnitude(0,start,dest.getNumSamples()*(m+1)/36-start));
+                }
             }
         }
-        {
-            const juce::SpinLock::ScopedLockType guard(lock);
-            data.swap(bank);
-            voices={};
-            ready=true;
-        }
+        cached=bank;
+        install(bank);
         return true;
     }
 
@@ -76,7 +108,7 @@ public:
         std::stable_sort(notes.begin(),notes.end(),[](auto& a,auto& b){return a.at<b.at;});
         const juce::SpinLock::ScopedLockType guard(lock);
         sequence.swap(notes);
-        cursor=0;sampleTime=0;bar=1;previewBpm=tempo;
+        cursor=0;sampleTime=0;position=0;bar=1;previewBpm=tempo;
         duration=song.getLastTimestamp()*seconds;
         releaseAll();
         playing=true;
@@ -86,6 +118,7 @@ public:
     {
         const juce::SpinLock::ScopedLockType guard(lock);
         playing=false;
+        position=0;
         pads.store(0);
         bar=0;
         releaseAll();
@@ -148,12 +181,27 @@ public:
         if(hits) meters.fetch_or(hits);
         if(step)
         {
-            bar=1+(int)((double)sampleTime/rate*previewBpm/240.0);
+            position=(double)sampleTime/rate*previewBpm/240.0;
+            bar=1+(int)position.load();
             if((double)sampleTime>=duration*rate) {playing=false;bar=0;}
         }
     }
 private:
-    struct Bank {std::array<std::array<juce::AudioBuffer<float>,13>,10> kits;};
+    struct Bank {
+        juce::File dir;
+        juce::Time stamp;
+        int count=1;
+        std::array<std::array<juce::AudioBuffer<float>,13>,80> kits;
+        std::array<std::array<std::array<float,36>,13>,80> waves{};
+    };
+    void install(std::shared_ptr<Bank> bank)
+    {
+        const juce::SpinLock::ScopedLockType guard(lock);
+        data.swap(bank);
+        voices={};
+        layers=data->count;
+        ready=true;
+    }
     struct Event {double at; int pitch,velocity; bool bass;};
     struct Voice
     {
@@ -179,7 +227,8 @@ private:
                || ((pad==3||pad==4) && (v.pad==3||v.pad==4)))) release(v);
         if(!velocity) return;
         hits|=1u<<pad;
-        auto& sample=data->kits[(size_t)bank][(size_t)pad];
+        auto layer=juce::jlimit(0,data->count-1,sound[(size_t)pad].load());
+        auto& sample=data->kits[(size_t)(8*bank+layer)][(size_t)pad];
         auto index=next;
         for(size_t j=0;j<voices.size();++j)
         {
@@ -192,7 +241,7 @@ private:
         const double speed=48000.0/rate*(bass?std::exp2((pitch-60)/12.0):1.);
         voices[index]={sample.getReadPointer(0),sample.getNumSamples(),pad,pitch,0,speed,velocityGain,0};
     }
-    std::unique_ptr<Bank> data;
+    std::shared_ptr<Bank> data;
     juce::SpinLock lock;
     std::array<Voice,48> voices{};
     std::vector<Event> sequence;

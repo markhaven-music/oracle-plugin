@@ -4,12 +4,12 @@
 
 namespace OracleColours
 {
-    const juce::Colour bg     { 0xff0a0a0b };
-    const juce::Colour panel  { 0xff141416 };
-    const juce::Colour line   { 0xff232327 };
+    const juce::Colour bg     { 0xff0e0e11 };
+    const juce::Colour panel  { 0xff1d1e23 };
+    const juce::Colour line   { 0xff34353d };
     const juce::Colour text   { 0xfff4f4f5 };
-    const juce::Colour dim    { 0xff8a8a93 };
-    const juce::Colour gold   { 0xffffb020 };
+    const juce::Colour dim    { 0xffa4a4b0 };
+    const juce::Colour gold   { 0xffff883c };
 }
 
 class OracleLookAndFeel : public juce::LookAndFeel_V4
@@ -31,6 +31,9 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+   #if defined(ORACLE_TEST)
+    void tickForTest() {timerCallback();}
+   #endif
     // used by the list rows
     void selectBeat (int row);
     void togglePreview (int row);
@@ -50,8 +53,17 @@ private:
     juce::File gmFile() const;
     juce::ComboBox kitBox, input;
     juce::Slider volume;
-    juce::TextButton bankButton{"Load WAV kits"}, playMidi{"Play MIDI"}, stop{"Stop all"};
-    juce::OwnedArray<juce::TextButton> triggers;
+    struct Orbit;
+    struct Pad;
+    std::unique_ptr<Orbit> orbit;
+    juce::OwnedArray<Pad> triggers;
+    juce::Image art;
+    juce::File artPath;
+    juce::Rectangle<int> stage, left, right;
+    int previousKit=-1;
+    juce::TooltipWindow tips {this,650};
+    juce::TextButton bankButton{"Load WAV kits"}, reset{"Reset pads"};
+    juce::TextButton previous{"<"}, next{">"};
     bool wasPlaying=false;
     void fillStyleBox();
     void save();
@@ -61,13 +73,13 @@ private:
     OracleLookAndFeel lnf;
 
     juce::TextButton folderButton { "Pack folder" };
-    juce::Label speedLabel { {}, "SPEED" }, feelLabel { {}, "FEELING" }, styleLabel { {}, "STYLE" };
+    juce::Label speedLabel { {}, "TEMPO" }, feelLabel { {}, "MOOD" }, styleLabel { {}, "STYLE" };
     juce::Slider bpm;
-    juce::TextButton anySpeed { "Any speed" }, songTempo { "Use my song's tempo" }, halfDouble { "Half and double time too" };
+    juce::TextButton anySpeed { "All BPM" }, songTempo { "Use my song's tempo" }, halfDouble { "Half / double" };
     juce::OwnedArray<juce::TextButton> feelings;
     juce::ComboBox styleBox;
     juce::TextEditor search;
-    juce::TextButton ask { "Ask ORACLE" };
+    juce::TextButton ask { "Shuffle" };
 
     struct BeatsModel;  std::unique_ptr<BeatsModel> beatsModel;
     struct FilesModel;  std::unique_ptr<FilesModel> filesModel;

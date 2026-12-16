@@ -56,6 +56,8 @@ void OracleProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
         buffer.applyGain (previewGain);
     }
     sampler.render(buffer,midi);
+    const float energy=buffer.getNumSamples()>0 ? buffer.getMagnitude(0,buffer.getNumSamples()) : 0.f;
+    if (energy>sampler.peak.load()) sampler.peak=energy;
     midi.clear();
 }
 
@@ -93,6 +95,8 @@ void OracleProcessor::stopPreview()
 void OracleProcessor::getStateInformation (MemoryBlock& dest)
 {
     auto state=ui.createCopy();
+    for (int pad=0;pad<13;++pad)
+        state.setProperty(Identifier("voice"+String(pad)),sampler.sound[(size_t)pad].load(),nullptr);
     state.setProperty("kit",sampler.kit.load(),nullptr);
     state.setProperty("mode",sampler.mode.load(),nullptr);
     state.setProperty("volume",sampler.level.load(),nullptr);
@@ -105,6 +109,8 @@ void OracleProcessor::setStateInformation (const void* data, int size)
     if (auto xml = getXmlFromBinary (data, size))
         if (auto t = ValueTree::fromXml (*xml); t.isValid())
         {
+            for (int pad=0;pad<13;++pad)
+                sampler.sound[(size_t)pad]=jlimit(0,7,(int)t.getProperty(Identifier("voice"+String(pad)),0));
             sampler.kit=jlimit(0,9,(int)t.getProperty("kit",0));
             sampler.mode=jlimit(0,2,(int)t.getProperty("mode",0));
             sampler.level=jlimit(0.f,1.f,(float)t.getProperty("volume",.78f));

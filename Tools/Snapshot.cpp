@@ -33,6 +33,8 @@ int main (int argc, char** argv)
             };
             for(int i=0;i<10;++i) {
                 kit.kit=i;
+                for(int alt=0;alt<kit.layers;++alt) {
+                for (auto& choice:kit.sound) choice=alt;
                 for(int pad : OracleSampler::keys) {
                     proc.prepareToPlay(rate,512);
                     kit.mode=2;
@@ -40,6 +42,7 @@ int main (int argc, char** argv)
                     proc.processBlock(out,in);
                     check(out.getMagnitude(0,0,79)==0 && out.getMagnitude(0,79,433)>.005f,"note offset");
                     check(in.isEmpty(),"MIDI cleared");
+                }
                 }
             }
             proc.prepareToPlay(rate,512);
@@ -49,6 +52,7 @@ int main (int argc, char** argv)
             int frames=0;
             while(kit.playing && frames<rate*114) {
                 kit.kit=(frames/(rate*2))%10;
+                kit.sound[(size_t)(frames/512%13)]=(frames/1024)%kit.layers.load();
                 proc.processBlock(out,in);
                 auto peak=out.getMagnitude(0,512);
                 check(std::isfinite(peak) && peak<=1,"finite audio");
@@ -56,15 +60,15 @@ int main (int argc, char** argv)
                 frames+=512;
             }
             check(sum>1 && std::abs(frames-72*240.0*rate/154)<513,"72 bar duration");
-            std::cout<<"PASS 130 sounds and 72 bars with kit changes, "<<rate<<" Hz, "<<frames<<" frames\n";
+            std::cout<<"PASS "<<kit.layers*130<<" sounds and 72 bars with kit changes, "<<rate<<" Hz, "<<frames<<" frames\n";
         }
-        kit.kit=5;kit.mode=1;kit.level=.64f;
+        kit.kit=5;kit.mode=1;kit.level=.64f;kit.sound[0]=4;kit.sound[12]=7;
         MemoryBlock state;
         proc.getStateInformation(state);
-        kit.kit=0;kit.mode=0;kit.level=0;
+        kit.kit=0;kit.mode=0;kit.level=0;kit.sound[0]=0;kit.sound[12]=0;
         proc.setStateInformation(state.getData(),(int)state.getSize());
-        check(kit.kit==5&&kit.mode==1&&std::abs(kit.level-.64f)<.001f,"restore");
-        kit.kit=0;kit.mode=0;kit.level=.78f;
+        check(kit.sound[0]==4&&kit.sound[12]==7&&kit.kit==5&&kit.mode==1&&std::abs(kit.level-.64f)<.001f,"restore");
+        kit.kit=0;kit.mode=0;kit.level=.78f;for(auto& x:kit.sound)x=0;kit.meters=0;kit.peak=0;
         std::cout<<"PASS state restore\n";
     }
     proc.library->setRoot (pack);
@@ -89,6 +93,68 @@ int main (int argc, char** argv)
         MessageManager::getInstance()->runDispatchLoopUntil (200);
         shoot (*ed, outDir.getChildFile ("1-all.png"));
     }
+    if (argc>3){
+        proc.ui.setProperty("style","Trap",nullptr);
+        proc.ui.setProperty("beat","",nullptr);
+        std::unique_ptr<AudioProcessorEditor> ed(proc.createEditor());
+        auto* editor=dynamic_cast<OracleEditor*>(ed.get());
+        ed->setVisible(true);
+        MessageManager::getInstance()->runDispatchLoopUntil(150);
+        auto* orb=ed->findChildWithID("orbit");
+        auto* pad=ed->findChildWithID("pad0");
+        if(!editor||!orb||!pad)return 6;
+        shoot(*ed,outDir.getChildFile("4-trap.png"));
+        ed->setSize(1000,700);
+        shoot(*ed,outDir.getChildFile("5-small.png"));
+        ed->setSize(1190,806);
+        auto gesture=[](Component* c,int dx,int dy,bool arrow=false){
+            Point<float> start=arrow?Point<float>(c->getWidth()-6.f,c->getHeight()-11.f):c->getLocalBounds().getCentre().toFloat();
+            auto event=[&](Point<float> pt,bool down,bool moved) {
+                return MouseEvent(Desktop::getInstance().getMainMouseSource(),pt,ModifierKeys(down?ModifierKeys::leftButtonModifier:0),1,0,0,0,0,c,c,Time::getCurrentTime(),start,Time::getCurrentTime(),1,moved);
+            };
+            c->mouseDown(event(start,true,false));
+            if(dx||dy)c->mouseDrag(event(start.translated((float)dx,(float)dy),true,true));
+            c->mouseUp(event(start.translated((float)dx,(float)dy),false,dx||dy));
+        };
+        auto& kit=proc.sampler;
+        proc.prepareToPlay(48000,1600);
+        gesture(pad,0,0,true);
+        if(kit.layers==8&&kit.sound[0]!=1)return 7;
+        kit.sound[0]=0;kit.stop();
+        gesture(orb,0,0);
+        if(!kit.playing)return 8;
+        gesture(orb,0,-46);
+        if(!kit.playing||kit.kit!=2)return 9;
+        gesture(orb,0,0);
+        if(kit.playing)return 10;
+        kit.kit=0;
+        std::cout<<"PASS central click, drag through two kits, stop and pad change"<<std::endl;
+        if(argc>4) {
+            File dir(argv[4]);dir.createDirectory();
+            File audio=dir.getChildFile("audio.f32");audio.deleteFile();FileOutputStream track(audio);
+            gesture(orb,0,0);
+            AudioBuffer<float> out(2,1600); MidiBuffer in;
+            int frame=0;
+            while(kit.playing&&kit.position.load()<16) {
+                proc.processBlock(out,in);
+                if(kit.position.load()<4) continue;
+                if(frame==187)gesture(orb,0,-46);
+                if(frame==374)gesture(orb,0,-23);
+                if(frame==468)gesture(pad,0,0,true);
+                track.write(out.getReadPointer(0),1600*sizeof(float));
+                editor->tickForTest();
+                auto img=ed->createComponentSnapshot(ed->getLocalBounds());
+                auto name=dir.getChildFile("frame"+String(frame++).paddedLeft('0',4)+".jpg");
+                name.deleteFile();
+                FileOutputStream file(name);JPEGImageFormat format;format.setQuality(.96f);
+                format.writeImageToStream(img,file);
+            }
+            std::cout<<"Rendered "<<frame<<" frames at 30 fps"<<std::endl;
+            kit.stop();kit.kit=0;kit.sound[0]=0;
+        }
+        proc.ui.setProperty("style","",nullptr);
+    }
+    proc.ui.setProperty("style","",nullptr);
     proc.ui.setProperty ("anySpeed", false, nullptr);
     proc.ui.setProperty ("bpm", 75.0, nullptr);
     proc.ui.setProperty ("feelings", Feeling::Sad, nullptr);

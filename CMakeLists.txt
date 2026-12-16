@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.22)
 # before project(): universal binary for Apple Silicon and Intel Macs
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
-project(ORACLE VERSION 1.2.2)
+project(ORACLE VERSION 1.3.0)
 
 # JUCE lives outside the repo (the Mac's disk is small): pass -DJUCE_DIR=/path/to/JUCE, or it is fetched.
 set(JUCE_DIR "" CACHE PATH "Path to a JUCE 8 checkout")

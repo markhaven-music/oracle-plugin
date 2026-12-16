@@ -57,6 +57,17 @@ private:
     juce::File gmFile() const;
     juce::ComboBox kitBox, input;
     juce::Slider volume;
+    struct Roll;
+    std::unique_ptr<Roll> roll;
+    juce::TextButton midiTab{"MIDI"}, kitTab{"Kit"}, syncButton{"Sync DAW"}, originalButton{"Original"};
+    juce::TextButton backPage{"<"}, forwardPage{">"};
+    juce::Label clockStatus, pageStatus;
+    bool showKit=false;
+    void changeDeck(bool);
+    void updateDeck();
+    float flow=0.f;
+    int motionFrame=0;
+    int deckHeight() const { return juce::jlimit(181,237,getHeight()-623); }
     struct Orbit;
     struct Pad;
     std::unique_ptr<Orbit> orbit;
@@ -84,7 +95,7 @@ private:
     OracleLookAndFeel lnf;
 
     juce::TextButton folderButton { "Pack folder" };
-    juce::Label speedLabel { {}, "TEMPO" }, feelLabel { {}, "MOOD" }, styleLabel { {}, "STYLE" };
+    juce::Label speedLabel { {}, "FILTER" }, feelLabel { {}, "MOOD" }, styleLabel { {}, "STYLE" };
     juce::Slider bpm;
     juce::TextButton anySpeed { "All BPM" }, songTempo { "Use my song's tempo" }, halfDouble { "Half / double" };
     juce::OwnedArray<juce::TextButton> feelings;

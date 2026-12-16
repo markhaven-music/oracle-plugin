@@ -42,6 +42,7 @@ public:
     juce::File currentPreview() const { return previewFile; }
     float previewGain = 0.8f;
 
+    std::atomic<bool> hasGrid{false}, hostRolling{false};
     double getHostBpm() const { return hostBpm.load(); }
 
     juce::ValueTree ui { "ORACLE" };      // what the window shows: speed, feelings, style, selected beat

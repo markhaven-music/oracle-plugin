@@ -44,10 +44,28 @@ void OracleProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
 
     buffer.clear();
 
-    if (auto* ph = getPlayHead())
+    OracleSampler::Clock clock;
+    if (auto* ph = getPlayHead(); ph && wrapperType!=wrapperType_Standalone)
         if (auto pos = ph->getPosition())
-            if (auto bpm = pos->getBpm())
-                hostBpm = *bpm;
+        {
+            if (const auto bpm=pos->getBpm(); bpm && std::isfinite(*bpm) && *bpm>0 && *bpm<=2000)
+                clock.bpm=*bpm;
+            clock.rolling=pos->getIsPlaying();
+            if (const auto sig=pos->getTimeSignature(); sig && sig->numerator>0 && sig->denominator>0)
+                clock.beatsPerBar=4.0*sig->numerator/sig->denominator;
+            if (const auto ppq=pos->getPpqPosition(); ppq && std::isfinite(*ppq))
+            {
+                clock.hasGrid=true;
+                clock.ppq=*ppq;
+                clock.downbeat=std::floor(*ppq/clock.beatsPerBar)*clock.beatsPerBar;
+                if (const auto last=pos->getPpqPositionOfLastBarStart(); last && std::isfinite(*last)
+                    && *last<=*ppq+1.e-8 && *ppq-*last<clock.beatsPerBar)
+                    clock.downbeat=*last;
+            }
+        }
+    hostBpm=clock.bpm;
+    hasGrid=clock.hasGrid;
+    hostRolling=clock.rolling;
 
     if (transport.isPlaying())
     {
@@ -55,7 +73,7 @@ void OracleProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer& midi
         transport.getNextAudioBlock (info);
         buffer.applyGain (previewGain);
     }
-    sampler.render(buffer,midi);
+    sampler.render(buffer,midi,clock);
     const float energy=buffer.getNumSamples()>0 ? buffer.getMagnitude(0,buffer.getNumSamples()) : 0.f;
     if (energy>sampler.peak.load()) sampler.peak=energy;
     midi.clear();
@@ -95,6 +113,7 @@ void OracleProcessor::stopPreview()
 void OracleProcessor::getStateInformation (MemoryBlock& dest)
 {
     auto state=ui.createCopy();
+    state.setProperty("syncDaw",sampler.followHost.load(),nullptr);
     for (int pad=0;pad<13;++pad)
         state.setProperty(Identifier("voice"+String(pad)),sampler.sound[(size_t)pad].load(),nullptr);
     state.setProperty("kit",sampler.kit.load(),nullptr);
@@ -111,6 +130,7 @@ void OracleProcessor::setStateInformation (const void* data, int size)
         {
             for (int pad=0;pad<13;++pad)
                 sampler.sound[(size_t)pad]=jlimit(0,7,(int)t.getProperty(Identifier("voice"+String(pad)),0));
+            sampler.followHost=(bool)t.getProperty("syncDaw",true);
             sampler.kit=jlimit(0,9,(int)t.getProperty("kit",0));
             sampler.mode=jlimit(0,2,(int)t.getProperty("mode",0));
             sampler.level=jlimit(0.f,1.f,(float)t.getProperty("volume",.78f));

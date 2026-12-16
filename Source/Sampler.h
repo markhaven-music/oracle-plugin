@@ -1,6 +1,8 @@
 #pragma once
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <array>
+#include <algorithm>
+#include <cmath>
 #include <mutex>
 #include <vector>
 
@@ -22,6 +24,16 @@ public:
     std::atomic<unsigned> pads{0}, meters{0};
     std::atomic<int> bar{0};
 
+    // Transport values belong to the first sample of this audio block.
+    struct Clock {
+        double bpm=0, ppq=0, downbeat=0, beatsPerBar=4;
+        bool hasGrid=false, rolling=false;
+    };
+    enum class Phase { original, tempoOnly, waiting, following, paused };
+    std::atomic<bool> followHost{true};
+    std::atomic<Phase> phase{Phase::original};
+    std::atomic<double> effectiveBpm{0};
+
     // Called on the UI thread. A weak cache shares the bank across DAW instances.
     juce::File artwork() const { return data ? data->dir.getChildFile("Eclipse.png") : juce::File{}; }
     std::array<float,36> overview(int pad) const
@@ -36,7 +48,7 @@ public:
         const juce::SpinLock::ScopedLockType guard(lock);
         rate=sr;
         voices={};
-        sampleTime=0;
+        resetClock();
         cursor=0;
         pads.store(0);
     }
@@ -95,22 +107,22 @@ public:
         juce::FileInputStream stream(file);
         juce::MidiFile song;
         if(!stream.openedOk() || !song.readFrom(stream) || song.getTimeFormat()<=0) return false;
-        const double seconds=60.0/(tempo*song.getTimeFormat());
+        const double quartersPerTick=1.0/song.getTimeFormat();
         std::vector<Event> notes;
         for(int tr=0;tr<song.getNumTracks();++tr)
             for(auto* ev:*song.getTrack(tr))
             {
                 const auto& m=ev->message;
                 if(m.isNoteOnOrOff())
-                    notes.push_back({m.getTimeStamp()*seconds,m.getNoteNumber(),m.isNoteOn()?int(m.getVelocity()):0,m.getChannel()!=10});
+                    notes.push_back({m.getTimeStamp()*quartersPerTick,m.getNoteNumber(),m.isNoteOn()?int(m.getVelocity()):0,m.getChannel()!=10});
             }
         if(notes.empty()) return false;
         std::stable_sort(notes.begin(),notes.end(),[](auto& a,auto& b){return a.at<b.at;});
         const juce::SpinLock::ScopedLockType guard(lock);
         sequence.swap(notes);
-        cursor=0;sampleTime=0;position=0;bar=1;previewBpm=tempo;
-        duration=song.getLastTimestamp()*seconds;
-        releaseAll();
+        resetClock();cursor=0;position=0;bar=1;previewBpm=tempo;
+        duration=song.getLastTimestamp()*quartersPerTick;
+        releasePreview();
         playing=true;
         return true;
     }
@@ -118,12 +130,13 @@ public:
     {
         const juce::SpinLock::ScopedLockType guard(lock);
         playing=false;
+        resetClock();
         position=0;
         pads.store(0);
         bar=0;
-        releaseAll();
+        releasePreview();
     }
-    void render(juce::AudioBuffer<float>& out,const juce::MidiBuffer& midi)
+    void render(juce::AudioBuffer<float>& out,const juce::MidiBuffer& midi,const Clock& clock)
     {
         const juce::SpinLock::ScopedTryLockType guard(lock);
         if(!guard.isLocked() || !data || rate<=0) return;
@@ -137,7 +150,9 @@ public:
         auto it=midi.begin();
         const auto end=midi.end();
         const auto samples=out.getNumSamples();
-        const auto step=playing.load();
+        // Events stay in quarter notes. Changing tempo never resamples a drum.
+        const bool step=playing.load() && samples>0 && beginBlock(clock,samples);
+        const auto samplesPerBeat=rate*60.0/playBpm;
         for(int n=0;n<samples;++n)
         {
             while(it!=end && (*it).samplePosition<=n)
@@ -153,12 +168,11 @@ public:
             }
             if(step)
             {
-                while(cursor<sequence.size() && std::llround(sequence[cursor].at*rate)<=sampleTime)
+                while(cursor<sequence.size() && (sequence[cursor].at-blockBeat)*samplesPerBeat < n+0.5)
                 {
                     const auto& e=sequence[cursor++];
-                    note(choice,e.pitch,e.velocity,e.bass,hits);
+                    note(choice,e.pitch,e.velocity,e.bass,hits,true);
                 }
-                ++sampleTime;
             }
             float mix=0;
             for(auto& v:voices)
@@ -181,9 +195,10 @@ public:
         if(hits) meters.fetch_or(hits);
         if(step)
         {
-            position=(double)sampleTime/rate*previewBpm/240.0;
-            bar=1+(int)position.load();
-            if((double)sampleTime>=duration*rate) {playing=false;bar=0;}
+            blockBeat+=samples/samplesPerBeat;
+            position=juce::jmax(0.0,blockBeat/4.0);
+            bar=blockBeat<0 ? 0 : 1+(int)position.load();
+            if(blockBeat>=duration-1.e-9) {playing=false;bar=0;releasePreview();}
         }
     }
 private:
@@ -209,10 +224,12 @@ private:
         int length=0, pad=0, pitch=0;
         double index=0, delta=0;
         float gain=0,fade=0;
+        bool preview=false;
     };
     void release(Voice& v) const { if(v.source && v.fade<=0) v.fade=v.gain/(float)(rate*.004); }
+    void releasePreview() { for(auto& v:voices) if(v.preview) release(v); }
     void releaseAll() { for(auto& v:voices) release(v); }
-    void note(int bank,int pitch,int velocity,bool bass,unsigned& hits)
+    void note(int bank,int pitch,int velocity,bool bass,unsigned& hits,bool preview=false)
     {
         int pad=12;
         if(!bass)
@@ -239,7 +256,7 @@ private:
         static constexpr float weights[] {1,.76f,.53f,.36f,.42f,.52f,.67f,.65f,.62f,.42f,.52f,.34f,.76f};
         const auto velocityGain=std::pow((float)velocity/127.0f,1.46f)*weights[pad];
         const double speed=48000.0/rate*(bass?std::exp2((pitch-60)/12.0):1.);
-        voices[index]={sample.getReadPointer(0),sample.getNumSamples(),pad,pitch,0,speed,velocityGain,0};
+        voices[index]={sample.getReadPointer(0),sample.getNumSamples(),pad,pitch,0,speed,velocityGain,0,preview};
     }
     std::shared_ptr<Bank> data;
     juce::SpinLock lock;
@@ -247,5 +264,86 @@ private:
     std::vector<Event> sequence;
     size_t cursor=0, next=0;
     double rate=44100, duration=0, previewBpm=120;
-    juce::int64 sampleTime=0;
+    // Protected by lock. The editor reads only the atomics above.
+    double blockBeat=0, origin=0, expectedPpq=0, playBpm=120;
+    bool anchored=false, paused=false, waiting=false;
+
+    void resetClock()
+    {
+        anchored=paused=waiting=false;
+        blockBeat=origin=expectedPpq=0;
+        phase=Phase::original;
+    }
+
+    void seekBeat(double beat,double beatsPerSample)
+    {
+        releasePreview();
+        blockBeat=beat;
+        const double first=beat-0.5*beatsPerSample;
+        cursor=(size_t)(std::lower_bound(sequence.begin(),sequence.end(),first,
+                                        [](const Event& e,double time){return e.at<time;})-sequence.begin());
+    }
+
+    bool beginBlock(const Clock& c,int frames)
+    {
+        const bool follow=followHost.load();
+        const bool sync=follow && c.bpm>0;
+        playBpm=sync?c.bpm:previewBpm;
+        effectiveBpm=playBpm;
+        const double delta=playBpm/(60.0*rate);
+        if(follow && c.bpm<=0 && anchored)
+        {
+            if(!paused) releasePreview();
+            paused=true;
+            phase=Phase::paused;
+            return false;
+        }
+        if(!sync)
+        {
+            if(waiting)seekBeat(0,delta);
+            anchored=paused=waiting=false;
+            phase=Phase::original;
+            return true;
+        }
+        // While stopped, a fresh audition plays freely at project speed.
+        // Stopping an already locked DAW pauses the preview until restart.
+        if(!c.rolling || !c.hasGrid)
+        {
+            if(anchored || paused)
+            {
+                if(!paused) releasePreview();
+                paused=true;
+                phase=Phase::paused;
+                return false;
+            }
+            phase=Phase::tempoOnly;
+            return true;
+        }
+        const bool jump=anchored && std::abs(c.ppq-expectedPpq)>2.0*delta+1.e-8;
+        const double withinBar=c.ppq-c.downbeat;
+        const double boundary=withinBar<=delta*.5 ? c.downbeat : c.downbeat+c.beatsPerBar;
+        if(!anchored || (paused && waiting))
+        {
+            // The first event can fall inside this very block.
+            origin=boundary;
+            seekBeat(c.ppq-origin,delta);
+        }
+        else if(jump || paused)
+        {
+            // Loop wraps or timeline seeks may land before the launch bar.
+            if(c.ppq<origin-0.5*delta)origin=c.downbeat;
+            seekBeat(c.ppq-origin,delta);
+        }
+        else
+        {
+            // Use the host position each block to avoid long-term drift.
+            blockBeat=c.ppq-origin;
+        }
+        anchored=true;
+        paused=false;
+        expectedPpq=c.ppq+frames*delta;
+        waiting=expectedPpq-origin<=.5*delta;
+        phase=waiting?Phase::waiting:Phase::following;
+        return true;
+    }
 };

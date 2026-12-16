@@ -29,24 +29,127 @@ OracleLookAndFeel::OracleLookAndFeel()
     setColour (Slider::trackColourId, gold.withAlpha (0.55f));
     setColour (Slider::backgroundColourId, line);
     setColour (Slider::textBoxTextColourId, text);
-    setColour (Slider::textBoxBackgroundColourId, panel);
-    setColour (Slider::textBoxOutlineColourId, line);
+    setColour (Slider::textBoxBackgroundColourId, Colours::transparentBlack);
+    setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
     setColour (ListBox::backgroundColourId, Colours::transparentBlack);
     setColour (ScrollBar::thumbColourId, line.brighter (0.3f));
     setColour (Label::textColourId, text);
 }
 
-void OracleLookAndFeel::drawButtonBackground (Graphics& g, Button& b, const Colour&, bool over, bool down)
+namespace
 {
-    auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-    auto on = b.getToggleState();
-    auto c = on ? Colour(0xff3f271e) : panel;
-    if (down) c = c.brighter(.16f);
-    else if (over) c = c.brighter(.07f);
-    g.setColour (b.isEnabled()?c:c.withAlpha(.52f));
-    g.fillRoundedRectangle (r, 6);
-    g.setColour (on?gold.withAlpha(.58f):over?dim:line);
-    g.drawRoundedRectangle (r,6,1);
+    bool isTab(const Button& b)
+    {
+        const auto& id=b.getComponentID();
+        return id=="gm" || id=="sections" || id=="stems" || b.getProperties().contains("feeling");
+    }
+
+    // Only the transport and kit stepper have raised surfaces.
+    void keycap(Graphics& g,Rectangle<float> r,bool hot,bool down,bool orange)
+    {
+        const auto radius=r.getHeight()/2.f;
+        g.setColour(Colours::black.withAlpha(.74f));
+        g.fillRoundedRectangle(r.translated(0,1.3f),radius);
+        r=r.withTrimmedBottom(2.f).translated(0,down?2.f:0.f);
+        auto hi=orange?Colour(0xffffb571):Colour(0xff41434b);
+        auto lo=orange?Colour(0xfff77728):Colour(0xff22232a);
+        if(hot){hi=hi.brighter(.11f);lo=lo.brighter(.13f);}
+        if(down)std::swap(hi,lo);
+        g.setGradientFill(ColourGradient(hi,0,r.getY(),lo,0,r.getBottom(),false));
+        g.fillRoundedRectangle(r,r.getHeight()/2.f);
+        g.setColour(Colours::white.withAlpha(down?.05f:.17f));
+        g.drawRoundedRectangle(r.reduced(.5f),r.getHeight()/2.f,1.f);
+    }
+}
+
+void OracleLookAndFeel::drawButtonBackground(Graphics& g, Button& b,const Colour&,bool over,bool down)
+{
+    auto r=b.getLocalBounds().toFloat();
+    auto id=b.getComponentID();
+    const bool hot=over||b.hasKeyboardFocus(false);
+    const bool on=b.getToggleState();
+    if(isTab(b)){
+        if(hot || on){
+            const auto ink=on?gold:dim;
+            const float dx=r.getWidth()*.1f;
+            g.setGradientFill(ColourGradient(ink.withAlpha(0.f),0,0,ink.withAlpha(down?.24f:.09f),0,r.getBottom(),false));
+            g.fillRect(r.reduced(dx,0));
+            g.setColour(ink);
+            g.fillRect(dx,r.getBottom()-2.f,r.getWidth()-2*dx,2.f);
+        }
+    } else if(id=="transport" || id=="shuffle" || id=="step"){
+        g.setOpacity(b.isEnabled()?1.f:.46f);
+        keycap(g,r.reduced(1.f,1.5f),hot,down,id!="step");
+    } else if(id=="mode"){
+        g.setColour(on?gold:hot?text:line.brighter(.25f));
+        auto led=r.withSizeKeepingCentre(6,6).withX(5.f);
+        g.fillEllipse(led);
+        if(on){g.setColour(gold.withAlpha(.13f));g.fillEllipse(led.expanded(3.f));}
+    }
+    if(b.hasKeyboardFocus(false)){
+        g.setColour(gold);g.drawRoundedRectangle(r.reduced(.8f),4.f,1.3f);
+    }
+}
+
+void OracleLookAndFeel::drawButtonText(Graphics& g,TextButton& b,bool over,bool down)
+{
+    const auto id=b.getComponentID();
+    const bool on=b.getToggleState();
+    const bool lit=over||down||b.hasKeyboardFocus(false);
+    auto ink=(id=="transport"||id=="shuffle")?Colour(0xff251509):on||lit?Colour(0xffffa058):isTab(b)?Colour(0xffc7c8cf):text;
+    if(!b.isEnabled())ink=ink.withAlpha(.43f);
+    g.setColour(ink);
+    auto r=b.getLocalBounds().translated(0,down?1:id=="transport"||id=="shuffle"||id=="step"?-1:0);
+    if(id=="step"){
+        const float x=r.getCentreX(),y=r.getCentreY(),d=b.getButtonText()=="<"?-1.f:1.f;
+        Path p;p.startNewSubPath(x-2.5f*d,y-5);p.lineTo(x+2.5f*d,y);p.lineTo(x-2.5f*d,y+5);
+        g.strokePath(p,PathStrokeType(1.9f,PathStrokeType::curved,PathStrokeType::rounded));
+        return;
+    }
+    if(id=="mode")r.removeFromLeft(12);
+    const auto font=getTextButtonFont(b,b.getHeight());
+    g.setFont(font);
+    if(id=="folder"||id=="saved"||id=="listen"||id=="reset"||id=="shuffle"){
+        const auto label=b.getButtonText();
+        const int space=jmax(0,(r.getWidth()-roundToInt(GlyphArrangement::getStringWidth(font,label))-21)/2);
+        r.removeFromLeft(space);
+        const float x=r.getX()+7.f,y=(float)r.getCentreY();
+        Path p;
+        if(id=="folder"){
+            p.startNewSubPath(x-7,y+5);p.lineTo(x-7,y-5);p.lineTo(x-1,y-5);p.lineTo(x+1,y-3);p.lineTo(x+7,y-3);
+            p.lineTo(x+7,y+5);p.closeSubPath();p.startNewSubPath(x-7,y-1);p.lineTo(x+7,y-1);
+        } else if(id=="saved"){
+            p.addStar({x,y},5,3.8f,7.5f);if(on)g.fillPath(p);
+        } else if(id=="listen"){
+            if(label.startsWith("Stop"))p.addRectangle(x-4.5f,y-4.5f,9.f,9.f);
+            else p.addTriangle(x-4,y-5,x-4,y+5,x+5,y);
+            g.fillPath(p);
+        } else if(id=="shuffle"){
+            for(float sign:{-1.f,1.f}){
+                p.startNewSubPath(x-7,y+4*sign);p.cubicTo(x,y+4*sign,x,y-4*sign,x+6,y-4*sign);
+                p.startNewSubPath(x+4,y-4*sign-2);p.lineTo(x+6,y-4*sign);p.lineTo(x+4,y-4*sign+2);
+            }
+        } else {
+            p.addCentredArc(x,y,5.4f,5.4f,0,-1.3f,4.0f,true);
+            p.startNewSubPath(x-5.7f,y-5);p.lineTo(x-5.7f,y-.8f);p.lineTo(x-1.6f,y-.8f);
+        }
+        if(id!="listen")g.strokePath(p,PathStrokeType(1.45f,PathStrokeType::curved,PathStrokeType::rounded));
+        r.removeFromLeft(21);
+        g.drawFittedText(label,r,Justification::centredLeft,1,.80f);
+        return;
+    }
+    g.drawFittedText(b.getButtonText(),r,Justification::centred,1,.8f);
+}
+
+void OracleLookAndFeel::drawComboBox(Graphics& g,int width,int height,bool pressed,int,int,int,int,ComboBox& box)
+{
+    const bool hot=pressed||box.isMouseOver(true)||box.hasKeyboardFocus(true);
+    g.setColour(hot?gold:line);
+    g.drawHorizontalLine(height-1,0,(float)width);
+    const float x=width-13.f,y=height*.5f;
+    g.setColour(hot?gold:dim);
+    Path p;p.startNewSubPath(x-4,y-2);p.lineTo(x,y+2);p.lineTo(x+4,y-2);
+    g.strokePath(p,PathStrokeType(1.7f,PathStrokeType::curved,PathStrokeType::rounded));
 }
 
 Font OracleLookAndFeel::getTextButtonFont (TextButton&, int h)
@@ -86,12 +189,12 @@ struct BeatRow : Component
     {
         if (row < 0 || row >= (int) ed.results().size()) return;
         auto& b = ed.results()[(size_t) row];
-        auto r = getLocalBounds().toFloat().reduced (4, 2);
+        auto r = getLocalBounds().toFloat();
         if (selected) {
-            g.setColour (gold.withAlpha (.13f));g.fillRoundedRectangle(r,6);
-            g.setColour(gold);g.fillRoundedRectangle(r.getX(),r.getY()+7,2.7f,r.getHeight()-14,1.3f);
+            g.setGradientFill(ColourGradient(gold.withAlpha(.18f),0,0,gold.withAlpha(0.f),r.getRight(),0,false));g.fillRect(r);
+            g.setColour(gold);g.fillRect(r.getX(),r.getY()+6,2.7f,r.getHeight()-12);
         }
-        else if (isMouseOver()) { g.setColour (panel.brighter (0.05f)); g.fillRoundedRectangle (r, 6); }
+        else if (isMouseOver()) { g.setColour (panel.brighter (0.05f)); g.fillRect (r); }
 
         auto* p = ed.getAudioProcessor();
         bool playing = false;
@@ -100,9 +203,8 @@ struct BeatRow : Component
         auto ib = getLocalBounds().removeFromLeft(42).toFloat();
         bool saved=ed.isSaved(b.base);
         const auto lit=selected||playing||isMouseOver();
-        g.setColour(lit?gold:Colour(0xff303139));
-        g.fillEllipse(ib.withSizeKeepingCentre(26,26));
-        drawPlay(g,ib,playing,lit?Colours::black:text);
+        if(lit)keycap(g,ib.withSizeKeepingCentre(27,29),isMouseOver(),isMouseButtonDown(),true);
+        drawPlay(g,ib.translated(0,lit?-1.f:0.f),playing,lit?Colour(0xff241408):dim);
         auto starArea=getLocalBounds().removeFromRight(35).toFloat();
         Path star;
         star.addStar(starArea.getCentre(),5,4.6f,8.5f);
@@ -168,8 +270,8 @@ struct FileRow : Component
             return;
         }
         auto box = r.toFloat().reduced (6, 2);
-        g.setColour (isMouseOver() ? panel.brighter (0.09f) : panel);
-        g.fillRoundedRectangle (box, 6);
+        if(isMouseOver()){g.setColour(panel);g.fillRect(r);}
+        g.setColour(line.withAlpha(.52f));g.drawHorizontalLine(r.getBottom()-1,box.getX(),box.getRight());
 
         // grip dots: this line can be dragged
         g.setColour (isMouseOver() ? gold : dim.withAlpha (0.6f));
@@ -389,16 +491,18 @@ struct OracleEditor::Pad : Button
     void mouseUp(const MouseEvent&) override {}
     void paintButton(Graphics& g,bool over,bool) override
     {
-        auto bounds=getLocalBounds().toFloat().reduced(.6f);
+        auto bounds=getLocalBounds().toFloat();
         auto& s=owner.proc.sampler;
         auto lit=glow;
         auto tint=index==12?Colour(0xffffb24f):gold;
-        auto top=Colour(0xff24252a).interpolatedWith(tint,.21f*lit+(over?.06f:0.f));
-        g.setGradientFill(ColourGradient(top,0,0,Colour(0xff111115),0,bounds.getHeight(),false));
-        g.fillRoundedRectangle(bounds,8);
-        g.setColour(Colour(0xff37373e).interpolatedWith(tint,over?.85f:lit));
-        g.drawRoundedRectangle(bounds,8,1);
         auto w=getWidth(), h=getHeight();
+        const float energy=jmax(over?.12f:0.f,lit);
+        if(energy>0){
+            g.setGradientFill(ColourGradient(tint.withAlpha(energy*.32f),0,0,tint.withAlpha(0.f),0,(float)h,false));
+            g.fillRect(bounds);
+            g.setColour(tint.withAlpha(jmax(.65f,lit)));g.fillRect(6,0,w-12,2);
+        }
+        if(index>0){g.setColour(line);g.drawVerticalLine(0,6.f,(float)h-6);}
         type(g,isEnabled()?OracleColours::text:dim,14);
         g.drawText(getName(),0,7,w,17,centre);
         auto wave=s.overview(index);
@@ -432,6 +536,15 @@ OracleEditor::OracleEditor (OracleProcessor& p)
     partsTab.setComponentID("sections");
     stemsTab.setComponentID("stems");
     saved.setComponentID("saved");
+    for(auto* b:{&folderButton,&bankButton})b->setComponentID("folder");
+    for(auto* b:{&previous,&next})b->setComponentID("step");
+    for(auto* b:{&anySpeed,&halfDouble})b->setComponentID("mode");
+    for(auto* b:{&reset,&clear})b->setComponentID("reset");
+    listen.setComponentID("listen");
+    ask.setComponentID("shuffle");
+    findButton.setComponentID("transport");
+    kitBox.setJustificationType(Justification::centred);
+
     saved.setClickingTogglesState(true);
     saved.onClick=[this]{refilter();};
     saved.setTooltip("Only the beats you starred on this computer");
@@ -457,6 +570,11 @@ OracleEditor::OracleEditor (OracleProcessor& p)
         addAndMakeVisible (l);
     }
 
+    for (auto* slider : {&bpm, &volume})
+    {
+        slider->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
+        slider->setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
+    }
     bpm.setSliderStyle (Slider::LinearHorizontal);
     bpm.setRange (60, 200, 1);
     bpm.setTextBoxStyle (Slider::TextBoxLeft, false, 64, 30);
@@ -502,7 +620,7 @@ OracleEditor::OracleEditor (OracleProcessor& p)
     };
     addAndMakeVisible (styleBox);
 
-    search.setTextToShowWhenEmpty ("Search style, mood or beat number", dim);
+    search.setTextToShowWhenEmpty ("Style, mood or beat #", dim);
     search.setColour(TextEditor::outlineColourId,Colours::transparentBlack);
     search.setColour(TextEditor::backgroundColourId,Colours::transparentBlack);
     search.setColour(TextEditor::focusedOutlineColourId,Colours::transparentBlack);
@@ -521,7 +639,7 @@ OracleEditor::OracleEditor (OracleProcessor& p)
         beatsList.scrollToEnsureRowIsOnscreen (pick);
         togglePreview (pick);
     };
-    ask.setToggleState (true, dontSendNotification);   // drawn gold
+    ask.setToggleState (true, dontSendNotification);
     addAndMakeVisible (ask);
 
     folderButton.onClick = [this] { chooseFolder(); };
@@ -954,16 +1072,15 @@ void OracleEditor::paint(Graphics& g)
         type(g,dim,11.8f,.14f);g.drawText("GRIND STUDIO",226,12,161,36,Justification::centredLeft);
     }
     auto field=search.getBounds().toFloat();
-    g.setColour(panel);g.fillRoundedRectangle(field,7);
-    g.setColour(search.hasKeyboardFocus(false)?gold:line);g.drawRoundedRectangle(field,7,1);
+    g.setColour(search.hasKeyboardFocus(false)?gold:line);g.drawHorizontalLine(search.getBottom()-1,field.getX(),field.getRight());
     auto sx=field.getX()+16,sy=field.getCentreY()-1;
     g.setColour(dim);g.drawEllipse(sx-5,sy-5,10,10,1.6f);g.drawLine(sx+3.8f,sy+3.8f,sx+8,sy+8,1.6f);
     type(g,dim,11.5f,.09f);g.drawText("OUTPUT",volume.getX()-69,12,65,35,Justification::centredRight);
     for(auto box:{left,right}) {
         auto b=box.toFloat();
-        g.setColour(Colour(0xff141518));g.fillRoundedRectangle(b,10);
-        g.setColour(Colour(0xff2a2a31));g.drawRoundedRectangle(b,10,1);
-        g.drawHorizontalLine(box.getY()+45,b.getX()+12,b.getRight()-12);
+        g.setColour(line);
+        g.drawHorizontalLine(box.getY()+45,b.getX(),b.getRight());
+        g.drawVerticalLine(box==left?box.getRight():box.getX(),b.getY(),b.getBottom());
     }
     type(g,text,12.7f,.13f);
     g.drawText("LIBRARY",left.getX()+14,left.getY(),85,44,Justification::centredLeft);
@@ -979,8 +1096,7 @@ void OracleEditor::paint(Graphics& g)
     }
     {
         Graphics::ScopedSaveState saveState(g);
-        Path clip;clip.addRoundedRectangle(stage.toFloat(),11);
-        g.reduceClipRegion(clip);
+        g.reduceClipRegion(stage);
         g.setColour(Colour(0xff07070a));g.fillRect(stage);
         auto mid=orbit->getBounds().getCentre().toFloat();
         float radius=orbit->getWidth()*.40f;
@@ -989,7 +1105,7 @@ void OracleEditor::paint(Graphics& g)
             const auto location=AffineTransform::scale(scale).translated(mid.x-1566*scale,mid.y-356*scale);
             g.drawImageTransformed(art,location);
         }
-        auto fog=Colour(0xff09090c);
+        auto fog=bg;
         auto shade=ColourGradient(fog,0,(float)stage.getY(),fog,0,(float)stage.getBottom(),false);
         shade.addColour(.16,fog.withAlpha(.78f));
         shade.addColour(.31,fog.withAlpha(0.f));
@@ -1002,11 +1118,14 @@ void OracleEditor::paint(Graphics& g)
     }
     auto deck=h-181;
     g.setColour(line);g.drawHorizontalLine(deck,18.f,(float)w-18);
+    g.setGradientFill(ColourGradient(Colour(0xff191a1f),0,(float)deck+44,Colour(0xff101114),0,(float)h-33,false));
+    g.fillRect(0,deck+44,w,104);
+    g.setColour(line);g.drawHorizontalLine(deck+44,0.f,(float)w);g.drawHorizontalLine(h-33,0.f,(float)w);
     type(g,text,12.8f,.14f);g.drawText("DRUM KIT",21,deck+1,114,42,Justification::centredLeft);
     type(g,dim,13,0,false);
     g.drawText(proc.sampler.ready?(proc.sampler.layers>1?"13 pads    /    8 sounds per pad":"Classic bank"):"Connect your WAV bank",131,deck+1,243,42,Justification::centredLeft);
     type(g,dim,11.6f,.06f);g.drawText("INPUT",input.getX()-60,deck+1,51,42,Justification::centredRight);
-    type(g,dim,11.4f,.12f);g.drawText("ORACLE    1.2.1",w-175,h-30,154,29,Justification::centredRight);
+    type(g,dim,11.4f,.12f);g.drawText("ORACLE    1.2.2",w-175,h-30,154,29,Justification::centredRight);
 }
 
 void OracleEditor::resized()
@@ -1039,7 +1158,7 @@ void OracleEditor::resized()
     saved.setBounds(left.getRight()-105,left.getY()+8,94,29);
     countLabel.setJustificationType(Justification::centredRight);
     beatsList.setBounds(left.reduced(3,0).withTrimmedTop(50).withTrimmedBottom(45));
-    auto foot=left.reduced(10,0).withY(left.getBottom()-39).withHeight(30);
+    auto foot=left.reduced(10,0).withY(left.getBottom()-40).withHeight(35);
     clear.setBounds(foot.removeFromLeft(foot.getWidth()/3));
     ask.setBounds(foot.withTrimmedLeft(6));
     auto tabs=right.reduced(8,0).withY(right.getY()+52).withHeight(27);
@@ -1053,15 +1172,15 @@ void OracleEditor::resized()
     orbit->setBounds(stage.withSizeKeepingCentre(diameter,diameter).translated(0,4));
     beatTitle.setBounds(stage.withY(stage.getY()+9).withHeight(33));
     beatInfo.setBounds(stage.reduced(7,0).withY(stage.getY()+41).withHeight(21));
-    auto kits=stage.withSizeKeepingCentre(266,33).withY(lower-52);
+    auto kits=stage.withSizeKeepingCentre(266,37).withY(lower-52);
     previous.setBounds(kits.removeFromLeft(35));
     next.setBounds(kits.removeFromRight(35));
     kitBox.setBounds(kits.reduced(7,0));
     findButton.setBounds(left.withSizeKeepingCentre(left.getWidth()-34,36).translated(0,39));
-    reset.setBounds(w-123,h-173,104,28);
-    input.setBounds(w-309,h-173,175,28);
+    reset.setBounds(w-130,h-173,111,28);
+    input.setBounds(w-316,h-173,175,28);
     auto padsRow=Rectangle<int>(15,h-137,w-30,104);
     for(int i=0;i<triggers.size();++i)
-        triggers[i]->setBounds(padsRow.removeFromLeft(padsRow.getWidth()/(triggers.size()-i)).reduced(3,0));
+        triggers[i]->setBounds(padsRow.removeFromLeft(padsRow.getWidth()/(triggers.size()-i)));
     hint.setBounds(16,h-30,w-190,29);
 }

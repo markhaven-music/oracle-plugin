@@ -17,6 +17,8 @@ class OracleLookAndFeel : public juce::LookAndFeel_V4
 public:
     OracleLookAndFeel();
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool over, bool down) override;
+    void drawButtonText(juce::Graphics&,juce::TextButton&,bool,bool) override;
+    void drawComboBox(juce::Graphics&,int,int,bool,int,int,int,int,juce::ComboBox&) override;
     juce::Font getTextButtonFont (juce::TextButton&, int h) override;
 };
 
